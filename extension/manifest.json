@@ -1,17 +1,102 @@
 {
   "name": "rmusic-spotify-youtube",
-  "displayName": "RMusic · Spotify + YouTube Music",
-  "version": "0.1.0",
-  "description": "Proveedor independiente: catálogo Spotify y audio directo YouTube Music. Versión experimental.",
-  "type": ["metadata_provider", "download_provider"],
-  "permissions": {"network": ["api.spotify.com", "accounts.spotify.com", "music.youtube.com", "www.youtube.com", "*.googlevideo.com"], "storage": false, "file": true},
-  "capabilities": {"homeFeed": true, "networkTimeoutSeconds": 15},
-  "searchBehavior": {"enabled": true, "placeholder": "Buscar en Spotify", "thumbnailRatio": "square", "filters": [{"id": "tracks", "label": "Canciones", "icon": "music"}]},
-  "qualityOptions": [{"id": "best", "label": "Mejor audio directo disponible"}],
+  "displayName": "RMusic · Spotify Web + YouTube Music",
+  "version": "0.2.0",
+  "description": "Spotify Web para catálogo y YouTube Music para audio directo.",
+  "homepage": "https://github.com/jemmdlher-boop/RMusic",
+  "type": [
+    "metadata_provider",
+    "download_provider"
+  ],
+  "minAppVersion": "4.2.3",
+  "skipMetadataEnrichment": true,
+  "capabilities": {
+    "homeFeed": true,
+    "networkTimeoutSeconds": 15,
+    "browseCategories": true,
+    "shareUrlTemplates": {
+      "album": "https://open.spotify.com/album/{id}",
+      "artist": "https://open.spotify.com/artist/{id}"
+    }
+  },
+  "permissions": {
+    "network": [
+      "open.spotify.com",
+      "*.spotify.com",
+      "api-partner.spotify.com",
+      "clienttoken.spotify.com",
+      "i.scdn.co",
+      "*.scdn.co",
+      "api.deezer.com",
+      "music.youtube.com",
+      "*.youtube.com",
+      "i.ytimg.com",
+      "*.googlevideo.com"
+    ],
+    "storage": true,
+    "file": true
+  },
+  "searchBehavior": {
+    "enabled": true,
+    "placeholder": "Search Spotify...",
+    "icon": "spotify",
+    "thumbnailRatio": "square",
+    "filters": [
+      {
+        "id": "tracks",
+        "label": "Songs",
+        "icon": "music"
+      },
+      {
+        "id": "albums",
+        "label": "Albums",
+        "icon": "album"
+      },
+      {
+        "id": "artists",
+        "label": "Artists",
+        "icon": "artist"
+      },
+      {
+        "id": "playlists",
+        "label": "Playlists",
+        "icon": "playlist"
+      }
+    ]
+  },
+  "urlHandler": {
+    "enabled": true,
+    "patterns": [
+      "open.spotify.com",
+      "spotify.com",
+      "spotify:"
+    ]
+  },
   "settings": [
-    {"key": "spotifyClientId", "label": "Spotify Client ID", "type": "string", "default": ""},
-    {"key": "spotifyClientSecret", "label": "Spotify Client Secret", "type": "string", "secret": true, "default": ""},
-    {"key": "spotifyAccessToken", "label": "Token Spotify (alternativo)", "type": "string", "secret": true, "default": ""},
-    {"key": "market", "label": "País", "type": "string", "default": "MX"}
+    {
+      "key": "manualGvsPoToken",
+      "label": "PO token YouTube opcional",
+      "type": "string",
+      "secret": true,
+      "default": ""
+    },
+    {
+      "key": "logLevel",
+      "label": "Nivel de registro",
+      "type": "select",
+      "default": "warn",
+      "options": [
+        "error",
+        "warn",
+        "info",
+        "debug"
+      ]
+    }
+  ],
+  "qualityOptions": [
+    {
+      "id": "best",
+      "label": "Mejor audio directo disponible"
+    }
   ]
 }

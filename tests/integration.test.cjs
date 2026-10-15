@@ -1,0 +1,13 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const root=path.resolve(__dirname,'..'),id='1234567890123456789012';
+function harness(rows){
+ let registered,calls=[];
+ const song={id,name:'Example Song',artists:'Example Artist',duration_ms:180000,cover_url:'cover',isrc:'TEST'};
+ const ctx={__spotify:{initialize(){},cleanup(){},getTrack(){return song;},customSearch(){return [song];},getHomeFeed(){return {sections:[{items:[song]}]};}},__youtube:{provider:{initialize(v){calls.push(v);},cleanup(){}},search(){return rows;},directDownload(video){calls.push(video);return {success:true,file_path:'stream.m4a'};}},registerExtension(v){registered=v;}};
+ vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,'src/adapter.js'),'utf8'),ctx);return {e:registered,calls};
+}
+test('single catalog identity and nested home metadata',()=>{const {e}=harness([]);assert.equal(e.customSearch()[0].spotify_id,id);assert.equal(e.getHomeFeed().sections[0].items[0].provider_id,'rmusic-spotify-youtube');});
+test('validates match before invoking direct audio',()=>{const {e,calls}=harness([{id:'abcdefghijk',name:'Example Song',artists:'Wrong Person',duration_ms:180000},{id:'12345678901',name:'Example Song',artists:'Example Artist',duration_ms:180000}]);const r=e.download(id,'best','test');assert.equal(r.success,true);assert.equal(r.isrc,'TEST');assert.deepEqual(calls,['12345678901']);});
+test('rejects unrelated title artist or duration',()=>{for(const row of [{name:'Different',artists:'Example Artist'},{name:'Example Song',artists:'Other Person'},{name:'Example Song',artists:'Example Artist',duration_ms:300000}]){const {e,calls}=harness([{id:'abcdefghijk',...row}]);assert.equal(e.download(id,'best','test').success,false);assert.equal(calls.length,0);}});
+test('needs no developer credentials and disables external PO token mode',()=>{const {e,calls}=harness([]);e.initialize({poTokenMode:'external',poTokenProviderUrl:'https://example.com'});assert.equal(calls[0].poTokenMode,'off');assert.equal(calls[0].poTokenProviderURL,undefined);});
+test('bundled native registration and converter permissions',()=>{let e;const noop=()=>{};const ctx={log:{info:noop,warn:noop,error:noop,debug:noop},registerExtension(v){e=v;}};vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,'extension/index.js'),'utf8'),ctx);assert.equal(typeof e.getTrack,'function');assert.equal(typeof e.download,'function');const m=JSON.parse(fs.readFileSync(path.join(root,'extension/manifest.json')));assert.ok(!m.settings.some(s=>s.key.startsWith('spotify')));assert.ok(!m.permissions.network.some(s=>/zarz|yt1d|pictube|localhost/.test(s)));});

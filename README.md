@@ -1,31 +1,23 @@
-# RMusic
+# RMusic · Spotify Web + YouTube Music
 
-Extensión independiente `rmusic-spotify-youtube` para el motor de extensiones de RMusic. Código nuevo, sin importar las extensiones originales ni llamar a servicios de conversión de SpotiFLAC.
+Extensión unificada 0.2.0 para el motor de RMusic. Integra los proveedores locales `spotify-web` 1.10.2 y `ytmusic-spotiflac` 2.4.1; atribuciones y licencia en NOTICE y vendor/LICENSE.
 
-Versión 0.1.0 experimental: Spotify Web API proporciona búsqueda de canciones, álbumes, playlists y metadatos. YouTube Music busca coincidencias por título, artista y duración y solicita enlaces directos de audio. No usa el ISRC para buscar en YouTube: conserva el ISRC de Spotify como metadato.
+Spotify Web aporta búsquedas, inicio, artistas, álbumes, playlists, portadas e ISRC. YouTube Music busca por título y artista, valida duración y usa resolución y transferencia directa. El catálogo conserva el ID de Spotify entre peticiones y procesos independientes.
 
-## Instalación
+## Configuración
 
-Importa `rmusic-spotify-youtube.sflx` con el administrador de extensiones de RMusic. Configura `spotifyClientId` y `spotifyClientSecret`, o un `spotifyAccessToken` obtenido por ti. Las credenciales se configuran en RMusic y nunca deben incluirse en el repositorio. El token alternativo vence y se reemplaza manualmente; Client Credentials se renueva automáticamente.
+Importa `rmusic-spotify-youtube.sflx` en el administrador de extensiones. Ya no se usan Client ID, Client Secret ni Spotify Developers: elimina esos ajustes de la versión 0.1.0 si los configuraste. Usa la sesión Web interna de Spotify, que puede requerir verificación o dejar de funcionar si cambia el servicio. No se garantiza acceso gratuito permanente.
 
-Esta implementación usa la API autenticada oficial de Spotify, no el inicio de sesión anónimo del reproductor Web. Requiere una aplicación en Spotify Developers y acceso permitido a sus endpoints. Los permisos de Spotify determinan qué playlists se pueden consultar.
+Se ejecuta en el backend propio de RMusic. La entrada de audio utiliza el resolvedor directo de firmas YouTube del proveedor original; no llama a los fallbacks Cobalt/yt1d. El manifiesto tampoco permite sus dominios ni proveedores externos de PO tokens. Los fuentes originales se conservan para auditoría y atribución. El PO token manual es opcional; no se genera ni se obtiene de un tercero.
 
 ## Roku y Cloud
 
-Copia el paquete en `RMusic-Roku-Nuevo/vendor/extensions` y selecciona el proveedor mediante `RMUSIC_METADATA_PROVIDER=rmusic-spotify-youtube`. El puente prioriza el audio del mismo proveedor que suministra el catálogo. La preparación de Cloud existente copia los archivos de esa carpeta. Configura las credenciales también en el motor que ejecute Cloud; no se publican con el paquete.
+Copia el paquete en `RMusic-Roku-Nuevo/vendor/extensions`. Selecciona `RMUSIC_METADATA_PROVIDER=rmusic-spotify-youtube` para usar el catálogo unificado. El puente prioriza el proveedor del mismo origen para resolver audio. El parche `integration/bridge.patch` conserva la identidad Spotify en reproducción. La preparación Cloud existente copia los paquetes de esa carpeta; hay que reconstruir y desplegar para actualizar el servicio.
 
-El puente debe conservar `spotify_id` de los metadatos al serializar canciones. Cuando el origen sea `rmusic-spotify-youtube`, su identificador es un ID de Spotify, nunca un video ID. Se incluye un parche mínimo del puente en `integration/bridge.patch`.
+El puente puede seguir usando otros proveedores como fallback general. La extensión solo usa Spotify Web, YouTube y enriquecimiento opcional Deezer heredado. La configuración activa del servicio no se modifica automáticamente.
 
-## Límites actuales
+## Desarrollo y comprobaciones
 
-El backend propio de RMusic sigue siendo necesario. YouTube Music usa endpoints internos que pueden cambiar. Esta versión acepta únicamente URLs de audio HTTPS directas sin firma cifrada ni parámetro `n`; no implementa descifrado de firma, generación de PO tokens, autenticación YouTube ni servidores alternativos. Puede fallar con `verification_required` o `direct_audio_unavailable`. No se garantiza reproducción general ni compatibilidad de codecs con todos los Roku.
+`./build.ps1` genera el JavaScript y empaqueta los proveedores aislados con el adaptador, licencia y NOTICE. `npm test` verifica identidad, emparejamiento, rechazo de coincidencias incorrectas, configuración sin credenciales y registro. Los tests usan respuestas simuladas. Consulta VALIDATION.md para la comprobación con el motor real.
 
-No incluye vista de artista ni búsqueda de álbumes/artistas/playlists. Las colecciones se abren por su ID. Las pruebas automatizadas usan respuestas simuladas; se debe comprobar reproducción real con credenciales antes de activar esta extensión como fuente principal.
-
-## Desarrollo
-
-`npm test` ejecuta pruebas del contrato y de selección de audio sin conexiones externas. Para empaquetar en PowerShell, ejecuta `./build.ps1`.
-
-Validación local: cinco pruebas automatizadas y carga del paquete en `rmusic-backend.exe`, que reconoce los proveedores de metadatos y audio y comunica la falta de configuración Spotify. La reproducción por Internet no está validada.
-
-Referencia de autenticación: https://developer.spotify.com/documentation/web-api/concepts/authorization
+Las APIs internas cambian. La reproducción puede fallar por verificación del proveedor, restricciones de IP, enlaces temporales o formatos incompatibles con Roku. La integración no evita esos requisitos.
