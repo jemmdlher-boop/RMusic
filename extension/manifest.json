@@ -1,0 +1,17 @@
+{
+  "name": "rmusic-spotify-youtube",
+  "displayName": "RMusic · Spotify + YouTube Music",
+  "version": "0.1.0",
+  "description": "Proveedor independiente: catálogo Spotify y audio directo YouTube Music. Versión experimental.",
+  "type": ["metadata_provider", "download_provider"],
+  "permissions": {"network": ["api.spotify.com", "accounts.spotify.com", "music.youtube.com", "www.youtube.com", "*.googlevideo.com"], "storage": false, "file": true},
+  "capabilities": {"homeFeed": true, "networkTimeoutSeconds": 15},
+  "searchBehavior": {"enabled": true, "placeholder": "Buscar en Spotify", "thumbnailRatio": "square", "filters": [{"id": "tracks", "label": "Canciones", "icon": "music"}]},
+  "qualityOptions": [{"id": "best", "label": "Mejor audio directo disponible"}],
+  "settings": [
+    {"key": "spotifyClientId", "label": "Spotify Client ID", "type": "string", "default": ""},
+    {"key": "spotifyClientSecret", "label": "Spotify Client Secret", "type": "string", "secret": true, "default": ""},
+    {"key": "spotifyAccessToken", "label": "Token Spotify (alternativo)", "type": "string", "secret": true, "default": ""},
+    {"key": "market", "label": "País", "type": "string", "default": "MX"}
+  ]
+}

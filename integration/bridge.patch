@@ -1,0 +1,9 @@
+--- a/bridge/server.js
++++ b/bridge/server.js
+@@ -110,7 +110,7 @@
+ function requestFor(item) {
+   const source = item.source;
+   return { source, provider_track_id: source === 'catalog-fallback' ? '' : String(item.id),
+-    spotify_id: source === 'spotify-web' ? String(item.id) : String(item.spotify_id || ''),
++    spotify_id: ['spotify-web', 'rmusic-spotify-youtube'].includes(source) ? String(item.id) : String(item.spotify_id || ''),
+     deezer_id: source === 'deezer' ? String(item.id) : String(item.deezer_id || ''),
