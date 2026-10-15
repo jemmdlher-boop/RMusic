@@ -133,3 +133,4 @@ var extension = (function () {
   function getHomeFeed() { return {sections: [{id: 'spotify', title: 'Descubre música', items: customSearch('year:' + new Date().getFullYear(), {limit: 10})}]}; }
   return {initialize: initialize, searchTracks: searchTracks, customSearch: customSearch, getTrack: getTrack, getAlbum: getAlbum, getPlaylist: getPlaylist, getHomeFeed: getHomeFeed, checkAvailability: checkAvailability, download: download};
 })();
+if (typeof registerExtension === 'function') registerExtension(extension);

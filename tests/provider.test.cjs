@@ -33,3 +33,10 @@ test('missing credentials and malformed IDs produce actionable errors', () => {
   assert.throws(()=>e.customSearch('song',{}),/spotify_configuration_required/);
   assert.throws(()=>e.getTrack('../private'),/invalid_spotify_id/);
 });
+test('registers with the native extension loader', () => {
+  let registered;
+  const ctx={registerExtension(value){registered=value;}};
+  vm.createContext(ctx); vm.runInContext(source,ctx);
+  assert.equal(typeof registered.customSearch,'function');
+  assert.equal(typeof registered.download,'function');
+});

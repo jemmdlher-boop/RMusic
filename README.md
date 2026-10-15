@@ -26,4 +26,6 @@ No incluye vista de artista ni búsqueda de álbumes/artistas/playlists. Las col
 
 `npm test` ejecuta pruebas del contrato y de selección de audio sin conexiones externas. Para empaquetar en PowerShell, ejecuta `./build.ps1`.
 
+Validación local: cinco pruebas automatizadas y carga del paquete en `rmusic-backend.exe`, que reconoce los proveedores de metadatos y audio y comunica la falta de configuración Spotify. La reproducción por Internet no está validada.
+
 Referencia de autenticación: https://developer.spotify.com/documentation/web-api/concepts/authorization
