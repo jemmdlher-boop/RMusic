@@ -1,0 +1,16 @@
+.android-user-home/
+.gradle-user-home/
+.gradle/
+build/
+app/build/
+.kotlin/
+.idea/
+local.properties
+work/
+dist/
+desktop/
+*.log
+*.jks
+*.keystore
+.env
+.env.*

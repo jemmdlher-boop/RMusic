@@ -1,0 +1,5 @@
+RMusic Android: SoundCloud native adapter
+Provider protocol adapted from zarzet/SpotiFLAC-Extension (SoundCloud 1.0.8).
+Copyright 2026 zarzet. Licensed under the Apache License, Version 2.0.
+https://github.com/zarzet/SpotiFLAC-Extension
+RMusic implements its own Kotlin adapter and does not execute .sflx packages.

@@ -4,7 +4,20 @@ Extensión unificada 0.2.0 para el motor de RMusic. Integra los proveedores loca
 
 Spotify Web aporta búsquedas, inicio, artistas, álbumes, playlists, portadas e ISRC. YouTube Music busca por título y artista, valida duración y usa resolución y transferencia directa. El catálogo conserva el ID de Spotify entre peticiones y procesos independientes.
 
-## Configuración
+## Aplicación Android
+
+El código Android está en [`android/`](android/README.md). La versión 1.4.0 incluye
+este paquete 0.2.0 y reemplaza automáticamente los proveedores anteriores al
+actualizar. Las canciones descargadas, las playlists y las preferencias se
+conservan. El catálogo de Android ya no consulta el repositorio anterior.
+
+Abre `android/` en Android Studio para compilar. Los ajustes privados de nube
+pueden indicarse en `android/local.properties` como `rmusic.cloud.url=...`, o
+mediante la propiedad Gradle `RMUSIC_CLOUD_URL`; ese archivo local no se sube.
+El ID OAuth público está en `gradle.properties`; la firma de la APK debe estar
+registrada en el mismo proyecto Google para iniciar sesión.
+
+## Configuración de la extensión
 
 Importa `rmusic-spotify-youtube.sflx` en el administrador de extensiones. Ya no se usan Client ID, Client Secret ni Spotify Developers: elimina esos ajustes de la versión 0.1.0 si los configuraste. Usa la sesión Web interna de Spotify, que puede requerir verificación o dejar de funcionar si cambia el servicio. No se garantiza acceso gratuito permanente.
 

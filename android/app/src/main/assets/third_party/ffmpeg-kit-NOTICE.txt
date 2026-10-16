@@ -1,0 +1,7 @@
+RMusic includes com.antonkarpenko:ffmpeg-kit-full:2.2.1 (FFmpeg v8.1.1 Full).
+Author: Anton Karpenko and FFmpeg/FFmpegKit contributors.
+Source: https://github.com/sk3llo/ffmpeg-kit-flutter
+The artifact's published POM lists LGPL 3.0 and GPL 3.0.
+License texts: https://www.gnu.org/licenses/lgpl-3.0.txt
+https://www.gnu.org/licenses/gpl-3.0.txt
+The Android library is dynamically linked and is not modified by RMusic.
