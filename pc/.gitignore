@@ -6,3 +6,6 @@ backend/rmusic-backend.exe
 
 src/cloud-config.js
 account-session.bin
+
+*~
+*.bak
