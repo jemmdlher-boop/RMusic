@@ -48,7 +48,7 @@ object CloudSync {
             val record = try { read(request) } finally { request.disconnect() }
             revision = record.optLong("revision", 0)
             remote = record.optJSONObject("state") ?: JSONObject()
-            if (applyLocal) remote.optJSONObject("android")?.let { android ->
+            if (applyLocal && !store.usesAccountLibrary()) remote.optJSONObject("android")?.let { android ->
                 val favorites = android.optJSONArray("favorites")?.longs()?.toSet()
                 val playlists = android.optJSONArray("playlists")?.let(::playlists)
                 val recent = android.optJSONObject("recent")?.longIntMap()
@@ -61,6 +61,8 @@ object CloudSync {
     }
 
     fun push(store: LocalStore): Boolean = synchronized(lock) {
+        // Signed-in libraries use authenticated account storage, not the shared LAN profile.
+        if (store.usesAccountLibrary()) return true
         repeat(2) { attempt ->
             if (revision == null && !pull(store, applyLocal = false)) return false
             remote.put("android", JSONObject()

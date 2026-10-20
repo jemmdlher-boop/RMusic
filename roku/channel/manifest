@@ -1,0 +1,14 @@
+title=RMusic Online Nuevo
+subtitle=Musica en linea para Roku
+major_version=1
+minor_version=0
+build_version=33
+ui_resolutions=fhd
+supports_input_launch=0
+requires_audiometadata=0
+mm_icon_focus_fhd=pkg:/images/icon-fhd.png
+mm_icon_focus_hd=pkg:/images/icon-hd.png
+splash_screen_fhd=pkg:/images/splash-fhd.png
+splash_screen_hd=pkg:/images/splash-hd.png
+splash_screen_sd=pkg:/images/splash-sd.png
+splash_min_time=0

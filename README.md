@@ -6,7 +6,7 @@ Spotify Web aporta búsquedas, inicio, artistas, álbumes, playlists, portadas e
 
 ## Aplicación Android
 
-El código Android está en [`android/`](android/README.md). La versión 1.4.0 incluye
+El código Android está en [`android/`](android/README.md). La versión 1.5.0 incluye
 este paquete 0.2.0 y reemplaza automáticamente los proveedores anteriores al
 actualizar. Las canciones descargadas, las playlists y las preferencias se
 conservan. El catálogo de Android ya no consulta el repositorio anterior.
@@ -34,3 +34,7 @@ El puente puede seguir usando otros proveedores como fallback general. La extens
 `./build.ps1` genera el JavaScript y empaqueta los proveedores aislados con el adaptador, licencia y NOTICE. `npm test` verifica identidad, emparejamiento, rechazo de coincidencias incorrectas, configuración sin credenciales y registro. Los tests usan respuestas simuladas. Consulta VALIDATION.md para la comprobación con el motor real.
 
 Las APIs internas cambian. La reproducción puede fallar por verificación del proveedor, restricciones de IP, enlaces temporales o formatos incompatibles con Roku. La integración no evita esos requisitos.
+
+## Cuentas entre dispositivos
+
+Android 1.5.0, Windows 2.2.0 y Roku 1.0.33 incorporan playlists de cuenta. Consulta [ACCOUNT-SYNC.md](ACCOUNT-SYNC.md) y los fuentes en [pc/](pc/README.md) y [roku/](roku/README.md). La validación física con la cuenta del usuario sigue pendiente.

@@ -13,6 +13,8 @@ import com.rmusic.player.data.Song
 import com.rmusic.player.data.SortMode
 import com.rmusic.player.data.CloudSync
 import com.rmusic.player.data.RemotePlayback
+import com.rmusic.player.data.AccountCloud
+import com.rmusic.player.data.AccountLibrary
 import com.rmusic.player.playback.PlayerController
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -58,6 +60,10 @@ data class PlaybackProgress(
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val store = LocalStore(application)
+    private val accountLibrary = AccountLibrary(application, store)
+    private var accountSyncRunning = false
+    private val _accountStatus = MutableStateFlow("")
+    val accountStatus = _accountStatus.asStateFlow()
     private val lyricsCache = LyricsCache(application)
     private val _state = MutableStateFlow(LibraryState(favorites = store.favorites(), playlists = store.playlists(), playCounts = store.playCounts(), recent = store.recent(), weeklyPlayCounts = store.weeklyPlayCounts(), manualSongOrder = store.manualSongOrder(), sort = store.sortMode(), ascending = store.sortAscending()))
     val state = _state.asStateFlow()
@@ -90,6 +96,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private var lastPublishedPlaying: Boolean? = null
 
     init {
+        viewModelScope.launch {
+            while (isActive) {
+                syncAccountLibrary()
+                delay(20_000L)
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             if (CloudSync.pull(store)) {
                 val favorites = store.favorites()
@@ -146,7 +158,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 _state.value = _state.value.copy(loading = true)
             }
             val songs = withContext(Dispatchers.IO) {
-                runCatching { MusicScanner.scan(getApplication()) }.getOrDefault(emptyList())
+                (runCatching { MusicScanner.scan(getApplication()) }.getOrDefault(emptyList()) + accountLibrary.savedSongs()).distinctBy { it.id }
             }
             val previous = _state.value
             if (previous.songs != songs || previous.loading) {
@@ -322,6 +334,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         reorderPlaylist(playlistId, ids)
     }
     private fun savePlaylists(items: List<Playlist>) {
+        _state.value.currentSong?.takeIf { song -> items.any { song.id in it.songIds } }?.let { song ->
+            viewModelScope.launch(Dispatchers.IO) { accountLibrary.rememberSong(song) }
+            if (_state.value.songs.none { it.id == song.id }) _state.value = _state.value.copy(songs = _state.value.songs + song)
+        }
         _state.value = _state.value.copy(playlists = items)
         store.savePlaylists(items)
         scheduleCloudSync()
@@ -331,6 +347,33 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         cloudSyncJob = viewModelScope.launch(Dispatchers.IO) {
             delay(900)
             CloudSync.push(store)
+            withContext(Dispatchers.Main) { syncAccountLibrary() }
+        }
+    }
+    fun syncAccountLibrary() {
+        if (accountSyncRunning || _state.value.loading || !AccountCloud.connected(getApplication())) return
+        accountSyncRunning = true
+        val snapshot = _state.value
+        val account = store.syncAccountKey()
+        viewModelScope.launch {
+            try {
+                val incoming = withContext(Dispatchers.IO) { accountLibrary.exchange(snapshot.songs, snapshot.playlists) }
+                // A network response cannot replace edits made while it was loading.
+                if (store.syncAccountKey() == account && _state.value.playlists == snapshot.playlists) {
+                    withContext(Dispatchers.IO) { accountLibrary.accept(incoming) }
+                    if (store.syncAccountKey() == account && _state.value.playlists == snapshot.playlists) {
+                        store.savePlaylists(incoming.playlists)
+                        _state.value = _state.value.copy(
+                            songs = (_state.value.songs + incoming.songs).distinctBy { it.id },
+                            playlists = incoming.playlists)
+                    }
+                    _accountStatus.value = if (incoming.record.optInt("conflicts") > 0)
+                        "Sincronizada. Los cambios simultáneos se conservaron como copias."
+                    else "Playlists sincronizadas con tu cuenta."
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (error: Exception) { _accountStatus.value = error.message ?: "No se pudo sincronizar. Tus playlists locales se conservan." }
+            finally { accountSyncRunning = false }
         }
     }
     private fun syncPlayer() {

@@ -1,0 +1,16 @@
+{
+  "name": "rmusic-roku-nuevo",
+  "version": "1.0.33",
+  "private": true,
+  "description": "Canal RMusic para Roku con vinculación de cuenta",
+  "type": "commonjs",
+  "scripts": {
+    "check": "bsc --root-dir channel --files \"source/**/*\" \"components/**/*\" --copy-to-staging=false --create-package=false"
+  },
+  "dependencies": {
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "brighterscript": "^0.73.5"
+  }
+}

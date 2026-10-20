@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; img-src 'self' file: data: https:; media-src 'self' file: data: blob: http://127.0.0.1:*; style-src 'self'; script-src 'self'; connect-src 'self' https: http://127.0.0.1:*;">
+  <title>RMusic</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient" id="ambient"></div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">♫</span><div><strong>RMusic</strong><small>Tu música, a tu manera</small></div></div>
+      <nav class="main-nav" id="navigation">
+        <button data-view="home" class="nav active"><span class="nav-icon">⌂</span> Inicio</button>
+        <button data-view="search" class="nav"><span class="nav-icon">⌕</span> Buscar música</button>
+        <div class="nav-caption">TU BIBLIOTECA</div>
+        <button data-view="songs" class="nav"><span class="nav-icon">♫</span> Canciones</button>
+        <button data-view="albums" class="nav"><span class="nav-icon">◉</span> Álbumes</button>
+        <button data-view="playlists" class="nav"><span class="nav-icon">▤</span> Playlists</button>
+        <button data-view="downloads" class="nav"><span class="nav-icon">↓</span> Descargas</button>
+        <div class="nav-caption">PERSONALIZAR</div>
+        <button data-view="extensions" class="nav"><span class="nav-icon">⊞</span> Extensiones</button>
+        <button data-view="settings" class="nav"><span class="nav-icon">⚙</span> Ajustes</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <button id="importFiles" class="secondary block">＋ Agregar canciones</button>
+        <button id="importFolder" class="quiet block">Agregar carpeta</button>
+      </div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar">
+        <div class="breadcrumb"><button id="backButton" class="icon-button" title="Volver">←</button><div><span id="pageEyebrow">RMusic</span><h1 id="pageTitle">Inicio</h1></div></div>
+        <div id="pageActions" class="page-actions"></div>
+      </header>
+      <div id="content" class="content"></div>
+    </main>
+    <aside class="now-panel" id="nowPanel">
+      <div class="panel-title"><b>Reproduciendo</b><button id="closeNowPanel" class="icon-button">×</button></div>
+      <div id="nowArtwork" class="now-art">♫</div>
+      <h2 id="nowTitle">Elige una canción</h2>
+      <p id="nowArtist">La música aparecerá aquí</p>
+      <div class="panel-section-title">A continuación</div>
+      <div id="queuePreview" class="queue-preview"></div>
+    </aside>
+  </div>
+  <div class="player" id="miniPlayer">
+    <div class="player-track" id="miniOpen" role="button" tabindex="0"><div class="mini-art" id="miniArt">♫</div><div class="track-label"><strong id="miniTitle">Elige una canción</strong><span id="miniArtist">RMusic para Windows</span></div></div>
+    <div class="player-center"><div class="play-buttons"><button id="prevButton" class="icon-button" title="Anterior">◀│</button><button id="playButton" class="primary-play" title="Reproducir">▶</button><button id="nextButton" class="icon-button" title="Siguiente">│▶</button></div><div class="progress-row"><span id="elapsed">0:00</span><input id="seekBar" type="range" min="0" max="1000" value="0" aria-label="Posición"><span id="remaining">0:00</span></div></div>
+    <div class="player-extra"><button id="shuffleButton" class="icon-button" title="Aleatorio">⤨</button><button id="repeatButton" class="icon-button" title="Repetir">↻</button><button id="nowButton" class="icon-button" title="Cola">▤</button><input id="volumeBar" type="range" min="0" max="100" value="80" aria-label="Volumen"></div>
+  </div>
+  <section class="full-player hidden" id="fullPlayer">
+    <div class="full-background" id="fullBackground"></div>
+    <div class="full-shade"></div>
+    <div class="full-inner">
+      <div class="full-head"><button id="closeFull" class="icon-button" title="Cerrar">↓</button><span>REPRODUCIENDO AHORA</span><button id="fullMore" class="icon-button" title="Más opciones">⋯</button></div>
+      <div class="full-body"><div id="fullArt" class="full-art">♫</div><div class="full-info"><div class="full-track"><h2 id="fullTitle">Elige una canción</h2><p id="fullArtist">RMusic</p><span id="fullAlbum"></span></div><div class="verse-area"><div id="activeVerse">La letra aparecerá aquí</div><div id="nextVerse"></div></div><div class="full-progress"><input id="fullSeek" type="range" min="0" max="1000" value="0"><div><span id="fullElapsed">0:00</span><span id="fullRemaining">0:00</span></div></div><div class="full-controls"><button id="fullShuffle" class="icon-button">⤨</button><button id="fullPrev" class="icon-button">◀│</button><button id="fullPlay" class="primary-play large">▶</button><button id="fullNext" class="icon-button">│▶</button><button id="fullRepeat" class="icon-button">↻</button></div><div class="full-tools"><button id="fullFavorite" class="tool-button">♡ Me gusta</button><button id="fullDownload" class="tool-button">↓ Descargar</button><button id="fullLyrics" class="tool-button">☷ Letra</button><button id="syncLyrics" class="tool-button" title="Sincronizar letra">◷</button></div></div></div>
+    </div>
+  </section>
+  <div id="dialog" class="dialog-layer hidden"></div>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <audio id="audio" preload="auto"></audio>
+  <script src="renderer.js"></script>
+</body>
+</html>

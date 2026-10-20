@@ -29,6 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.imageLoader
 import coil.compose.AsyncImage
 import com.rmusic.player.data.GoogleAccountManager
+import com.rmusic.player.data.AccountCloud
 import com.rmusic.player.data.GoogleAccountProfile
 import com.rmusic.player.data.googleSignInActivity
 import kotlinx.coroutines.CancellationException
@@ -68,6 +69,9 @@ private fun readSettings(prefs: SharedPreferences) = RMusicSettings(prefs.getBoo
     var accountBusy by remember { mutableStateOf(false) }
     var account by remember(context) { mutableStateOf(GoogleAccountManager.current(context)) }
     var accountMessage by remember { mutableStateOf("") }
+    var deviceCode by remember { mutableStateOf("") }
+    var linkDevice by remember { mutableStateOf(false) }
+    val accountStatus by library.accountStatus.collectAsStateWithLifecycle()
     var message by remember { mutableStateOf("") }
     val uriHandler = LocalUriHandler.current
     BackHandler { if (downloads) downloads = false else if (catalog) catalog = false else close() }
@@ -97,7 +101,7 @@ private fun readSettings(prefs: SharedPreferences) = RMusicSettings(prefs.getBoo
                                 accountMessage = ""
                                 try {
                                     GoogleAccountManager.signIn(activity)
-                                        .onSuccess { account = it; accountMessage = "Cuenta de Google vinculada." }
+                                        .onSuccess { account = it; accountMessage = "Cuenta de Google vinculada."; library.syncAccountLibrary() }
                                         .onFailure { accountMessage = GoogleAccountManager.errorMessage(it) }
                                 } finally {
                                     accountBusy = false
@@ -106,6 +110,12 @@ private fun readSettings(prefs: SharedPreferences) = RMusicSettings(prefs.getBoo
                         }
                     } else {
                         GoogleAccountRow(account!!)
+                        SettingsLink(Icons.Default.Sync, "Sincronizar playlists", accountStatus.ifBlank {
+                            if (AccountCloud.connected(context)) "Recuperar y guardar playlists de esta cuenta" else "Vuelve a iniciar sesión para activar la nube"
+                        }) { library.syncAccountLibrary() }
+                        SettingsLink(Icons.Default.Devices, "Vincular PC o Roku", "Escribe el código que aparece en el otro dispositivo") {
+                            deviceCode = ""; linkDevice = true
+                        }
                         HorizontalDivider(Modifier.padding(horizontal = 20.dp))
                         SettingsLink(Icons.Default.Logout, "Cerrar sesión", account!!.email, !accountBusy) {
                             scope.launch {
@@ -184,6 +194,24 @@ private fun readSettings(prefs: SharedPreferences) = RMusicSettings(prefs.getBoo
                 finally { clearing = false }
             }
         }) { Text("Limpiar") } }, dismissButton = { TextButton({ clearCache = false }) { Text("Cancelar") } })
+    if (linkDevice) AlertDialog(
+        onDismissRequest = { if (!accountBusy) linkDevice = false },
+        title = { Text("Vincular dispositivo") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Introduce el código mostrado en tu PC o Roku. Ese dispositivo tendrá acceso a las playlists de tu cuenta.")
+            OutlinedTextField(deviceCode, { deviceCode = it.uppercase().filter { c -> c in "0123456789ABCDEF" }.take(10) }, label = { Text("Código de 10 caracteres") }, singleLine = true)
+        } },
+        confirmButton = { TextButton(enabled = !accountBusy && deviceCode.length == 10, onClick = {
+            scope.launch {
+                accountBusy = true
+                try { val name = AccountCloud.approve(context, deviceCode); accountMessage = "$name vinculado a tu cuenta."; linkDevice = false }
+                catch (error: CancellationException) { throw error }
+                catch (error: Exception) { accountMessage = error.message ?: "No se pudo vincular el dispositivo."; linkDevice = false }
+                finally { accountBusy = false }
+            }
+        }) { Text("Vincular") } },
+        dismissButton = { TextButton(enabled = !accountBusy, onClick = { linkDevice = false }) { Text("Cancelar") } }
+    )
 }
 
 @Composable private fun GoogleAccountRow(account: GoogleAccountProfile) {
@@ -201,6 +229,7 @@ private fun readSettings(prefs: SharedPreferences) = RMusicSettings(prefs.getBoo
         }
         Icon(Icons.Default.Verified, "Cuenta vinculada", tint = MaterialTheme.colorScheme.primary)
     }
+
 }
 
 @Composable internal fun SettingsHeader(title: String, back: () -> Unit) {

@@ -13,6 +13,8 @@ class LocalStore(context: Context) {
         prefs.edit().putString("sync_device_id", it).apply()
     }
     fun syncAccountKey(): String? = GoogleAccountManager.syncAccountKey(appContext)
+    fun usesAccountLibrary(): Boolean = syncAccountKey() != null ||
+        appContext.getSharedPreferences("account_playlist_owners", Context.MODE_PRIVATE).all.isNotEmpty()
 
     fun favorites(): Set<Long> = prefs.getStringSet("favorites", emptySet()).orEmpty().mapNotNull(String::toLongOrNull).toSet()
     fun saveFavorites(ids: Set<Long>) = prefs.edit().putStringSet("favorites", ids.map(Long::toString).toSet()).apply()

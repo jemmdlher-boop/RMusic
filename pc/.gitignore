@@ -1,0 +1,8 @@
+node_modules/
+dist/
+work/
+backend/rmusic-backend.exe
+*.log
+
+src/cloud-config.js
+account-session.bin

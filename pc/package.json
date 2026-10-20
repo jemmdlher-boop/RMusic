@@ -1,0 +1,35 @@
+{
+  "name": "rmusic-pc",
+  "version": "2.2.0",
+  "description": "RMusic para Windows, basado en la versión Android ARM64",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "build:backend": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-backend.ps1",
+    "dist": "npm run build:backend && electron-builder --win nsis portable"
+  },
+  "build": {
+    "appId": "com.rmusic.pc",
+    "productName": "RMusic",
+    "directories": {"output": "dist"},
+    "files": ["src/**/*", "assets/icon.ico", "package.json"],
+    "extraResources": [
+      {"from": "backend/rmusic-backend.exe", "to": "backend/rmusic-backend.exe"},
+      {"from": "backend/upstream/LICENSE", "to": "licenses/spotiflac/LICENSE"},
+      {"from": "assets/extensions", "to": "extensions"},
+      {"from": "node_modules/ffmpeg-static/ffmpeg.exe", "to": "tools/ffmpeg.exe"}
+    ],
+    "win": {"target": ["nsis", "portable"], "icon": "assets/icon.ico"},
+    "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true}
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "music-metadata": "^11.9.0",
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.12"
+  }
+}

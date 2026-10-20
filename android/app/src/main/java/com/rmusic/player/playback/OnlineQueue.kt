@@ -113,8 +113,12 @@ internal object OnlineQueue {
         rejectPreviousCandidate: Boolean = false
     ): OnlineStream {
         if (rejectPreviousCandidate) reject(descriptor)
-        val track = JSONObject(descriptor.trackJson)
-        val request = ExtensionRuntime.streamRequest(descriptor.source, track)
+        val original = JSONObject(descriptor.trackJson)
+        val match = if (original.optBoolean("_rmusic_match_only"))
+            ExtensionRuntime.findTrack(context, original.optString("name"), original.optString("artists")) else null
+        if (original.optBoolean("_rmusic_match_only") && match == null) throw IOException("No se encontró esta canción en el catálogo en línea")
+        val track = match?.second ?: original
+        val request = ExtensionRuntime.streamRequest(match?.first ?: descriptor.source, track)
         val providers = ExtensionRuntime.streamProviders(context, descriptor.source)
         for (provider in providers) {
             val providerId = provider.getString("id")

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="GlassTile" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="refresh" />
+    <field id="focused" type="boolean" onChange="refresh" />
+    <field id="preview" type="boolean" onChange="refresh" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/GlassTile.brs" />
+  <children>
+    <Group id="tileVisual" scaleRotateCenter="[212,50]">
+      <Poster id="glass" width="425" height="100" uri="pkg:/images/glass-tile.png" />
+      <Poster id="cover" translation="[9,9]" width="82" height="82" loadDisplayMode="scaleToFit" loadWidth="210" loadHeight="210" />
+      <Label id="title" translation="[111,19]" width="296" height="65" wrap="true" numLines="2" vertAlign="center" font="font:SmallBoldSystemFont" color="0xffffffff" />
+    </Group>
+    <Animation id="focusAnimation" duration="0.18" easeFunction="outCubic">
+      <Vector2DFieldInterpolator id="scaleInterpolator" key="[0,1]" keyValue="[[1,1],[1.035,1.035]]" fieldToInterp="tileVisual.scale" />
+    </Animation>
+  </children>
+</component>

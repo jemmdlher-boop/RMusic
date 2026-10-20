@@ -94,6 +94,8 @@ object GoogleAccountManager {
             photoUrl = credential.profilePictureUri?.toString()
         )
         val appContext = activity.applicationContext
+        // Verify the Google token on the server before creating an account session.
+        AccountCloud.signIn(appContext, credential.idToken)
         appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_ACCOUNT, profile.accountKey)
             .putString(KEY_EMAIL, profile.email)
@@ -115,6 +117,7 @@ object GoogleAccountManager {
     suspend fun signOut(context: Context) {
         // Logging out must not make a completed first-run welcome reappear.
         completeWelcome(context)
+        AccountCloud.signOut(context)
         try {
             CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
         } finally {
@@ -127,6 +130,7 @@ object GoogleAccountManager {
     fun errorMessage(error: Throwable): String = when {
         !configured -> "El acceso con Google todavía no está disponible en esta versión."
         error is AccountAccessCancelled -> "Inicio de sesión cancelado. Puedes intentarlo de nuevo."
+        error is AccountCloudException -> error.message ?: "No se pudo conectar la cuenta con RMusic."
         error is NoCredentialException -> "No se pudo elegir una cuenta. Comprueba tu cuenta de Google en el teléfono y vuelve a intentarlo."
         error is GetCredentialProviderConfigurationException || error is GetCredentialUnsupportedException ->
             "Para iniciar sesión, actualiza Servicios de Google Play y vuelve a intentarlo."

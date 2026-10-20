@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="MusicCard" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="showContent" />
+    <field id="focused" type="boolean" onChange="showFocus" />
+    <field id="isArtist" type="boolean" onChange="showContent" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/MusicCard.brs" />
+  <children>
+    <Poster id="shadow" width="216" height="257" uri="pkg:/images/glass-music.png" />
+    <Poster id="border" width="216" height="257" uri="pkg:/images/glass-music-focus.png" visible="false" />
+    <Poster id="cover" translation="[10,10]" width="196" height="185" loadDisplayMode="scaleToFill" loadWidth="260" loadHeight="260" />
+    <Poster id="artistMask" translation="[10,10]" width="196" height="185" uri="pkg:/images/artist-mask.png" visible="false" />
+    <Label id="title" translation="[12,199]" width="192" height="31" font="font:SmallBoldSystemFont" color="0xffffffff" />
+    <Label id="artist" translation="[12,230]" width="192" height="23" font="font:SmallSystemFont" color="0xaeb9c0ff" />
+  </children>
+</component>
