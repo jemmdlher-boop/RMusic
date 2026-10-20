@@ -20,7 +20,7 @@ El servicio HTTPS se configura con rmusic.cloud.url en local.properties o RMUSIC
 
 ## Persistencia del servicio
 
-Las bibliotecas y sesiones se guardan en el directorio de datos del servidor. Debe tener almacenamiento persistente montado en /data y copias de seguridad. El archivo de despliegue lo declara, pero eso no confirma que el disco esté contratado o montado en la instancia real. Sin almacenamiento persistente, un redespliegue puede borrar las bibliotecas y obligar a vincular los dispositivos nuevamente.
+Se confirmó que la instancia actual de Render usa el plan Free y no admite discos persistentes. Por eso se está preparando PostgreSQL gratuito en Neon para bibliotecas y sesiones. Hasta configurar DATABASE_URL en Render y verificarlo, el almacenamiento local NO constituye un respaldo duradero: un reinicio o redespliegue puede borrarlo. No se ha contratado ningún plan de pago.
 
 ## Verificación
 
