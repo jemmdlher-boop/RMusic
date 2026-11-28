@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ajustes: modo de audio, borrar la caché del motor e información del canal. -->
+<component name="SettingsScreen" extends="Group">
+    <interface>
+        <field id="action" type="assocarray" alwaysNotify="true" />
+        <field id="focusIn" type="boolean" alwaysNotify="true" onChange="onFocusIn" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/common/Ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/SettingsScreen.brs" />
+    <children>
+        <Label translation="[340,58]" width="1000" color="0xFFFFFFFF" text="Ajustes">
+            <Font role="font" uri="font:BoldSystemFontFile" size="64" />
+        </Label>
+        <LabelList id="list" translation="[340,190]" itemSize="[900,76]" itemSpacing="[0,8]" numRows="7" color="0xFFFFFFFF"
+            focusedColor="0x07060CFF" focusBitmapUri="pkg:/images/pill.9.png" focusFootprintBitmapUri="pkg:/images/transparent.9.png"
+            vertFocusAnimationStyle="floatingFocus" textHorizAlign="left">
+            <Font role="font" uri="font:SystemFontFile" size="32" />
+            <Font role="focusedFont" uri="font:BoldSystemFontFile" size="32" />
+        </LabelList>
+        <Label id="help" translation="[1300,196]" width="520" color="0xB4AEC4FF" wrap="true">
+            <Font role="font" uri="font:SystemFontFile" size="26" />
+        </Label>
+        <Poster translation="[340,860]" width="96" height="96" uri="pkg:/images/logo_small.png" />
+        <Label id="about" translation="[460,864]" width="1360" color="0x7D768FFF" wrap="true">
+            <Font role="font" uri="font:SystemFontFile" size="24" />
+        </Label>
+    </children>
+</component>

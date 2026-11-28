@@ -75,9 +75,8 @@ internal fun PlayerDownloadButton(song: Song, library: List<Song>) {
             permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else enqueue(choice)
     }
+    // The player's header is narrow: the icon alone shows the state (its label is read aloud).
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (downloaded) Text("Descargada", style = MaterialTheme.typography.labelMedium)
-        else if (active) Text("En descarga", style = MaterialTheme.typography.labelMedium)
         IconButton(onClick = {
             feedback = false
             downloads.reload()

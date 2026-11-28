@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#07060c">
+<title>RMusic — Reproductor de música para Android</title>
+<meta name="description" content="RMusic: biblioteca local, catálogo en línea, letras sincronizadas y RMusic Connect. Distribución privada.">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/site.css">
+<script type="module" src="/js/home.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="aurora" aria-hidden="true"></div><div class="grain" aria-hidden="true"></div>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/"><img src="/img/rmusic.svg" alt="" width="34" height="34">RMusic</a>
+    <nav class="nav" aria-label="Principal">
+      <a class="hide-sm" href="/#funciones">Funciones</a><a class="hide-sm" href="/#version">Versión</a><a class="hide-sm" href="/#resenas">Reseñas</a><span id="nav-session" class="nav"></span>
+    </nav>
+  </div>
+</header>
+<svg class="sr-only" aria-hidden="true" focusable="false"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#19D9FF"/><stop offset=".5" stop-color="#FF5A3C"/><stop offset="1" stop-color="#FF2BD6"/></linearGradient></defs></svg>
+<main id="main">
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow reveal">Reproductor de música para Android</p>
+        <h1 class="reveal">Tu música,<br><span class="grad-text">en primer plano.</span></h1>
+        <p class="lead reveal">RMusic une tu biblioteca local y un catálogo en línea en un reproductor oscuro, fluido y hecho a medida. Sin anuncios.</p>
+        <div class="hero-actions reveal">
+          <button class="btn primary" id="hero-download" type="button">Descargar para Android</button>
+          <a class="btn" href="#funciones">Ver funciones</a>
+        </div>
+        <p class="hero-meta" id="hero-meta" aria-live="polite"></p>
+      </div>
+      <div class="orb" aria-hidden="true"><span class="ring"></span><span class="ring"></span><img src="/img/rmusic.svg" alt="" width="260" height="260"></div>
+    </div>
+  </section>
+
+  <section class="section" id="funciones" aria-labelledby="t-funciones">
+    <div class="wrap">
+      <p class="eyebrow reveal">Funciones</p>
+      <h2 class="reveal" id="t-funciones">Todo lo que esperas,<br>nada que estorbe.</h2>
+      <div class="features">
+        <article class="card feature reveal"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><h3>Tu biblioteca, viva</h3><p>Canciones, álbumes, playlists y favoritos del teléfono, con portadas y una interfaz que toma el color de lo que suena.</p></article>
+        <article class="card feature reveal"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><h3>Catálogo en línea</h3><p>Explora tendencias, artistas y álbumes, y escucha al instante, con búsqueda por categorías.</p></article>
+        <article class="card feature reveal"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span><h3>Descargas cuidadas</h3><p>Cola persistente, solo Wi-Fi opcional, etiquetas y portada incluidas. Opus o AAC.</p></article>
+        <article class="card feature reveal"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg></span><h3>Letras sincronizadas</h3><p>Búsqueda automática de letras con tiempos; se guardan para escuchar sin conexión.</p></article>
+        <article class="card feature reveal"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><h3>RMusic Connect</h3><p>Envía la música a tu televisor Roku en la misma Wi-Fi y contrólala desde el teléfono.</p></article>
+        <article class="card feature reveal"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></span><h3>Widgets y fluidez</h3><p>Widgets de reproducción, portada y letras. Animaciones a 90/120 Hz donde el teléfono lo permite.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="version" aria-labelledby="t-version">
+    <div class="wrap">
+      <p class="eyebrow reveal">Versión publicada</p>
+      <h2 class="reveal" id="t-version">Novedades</h2>
+      <div class="release reveal">
+        <div class="card">
+          <dl class="stats">
+            <div class="stat"><dt>Versión</dt><dd id="r-version">—</dd></div>
+            <div class="stat"><dt>Tamaño</dt><dd id="r-size">—</dd></div>
+            <div class="stat"><dt>Publicada</dt><dd id="r-date">—</dd></div>
+            <div class="stat"><dt>Requiere</dt><dd>Android 8.0 o superior</dd></div>
+          </dl>
+          <button class="btn primary" id="release-download" type="button">Descargar</button>
+        </div>
+        <div class="card">
+          <h3>Notas de la versión</h3>
+          <div class="notes" id="r-notes">Cargando…</div>
+          <p class="hint mono" id="r-sha"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="resenas" aria-labelledby="t-resenas">
+    <div class="wrap">
+      <p class="eyebrow reveal">Reseñas</p>
+      <h2 class="reveal" id="t-resenas">Lo que dicen quienes la usan</h2>
+      <div class="reviews-head">
+        <div class="card score reveal">
+          <div class="big" id="avg">—</div>
+          <div id="avg-stars"></div>
+          <p class="muted" id="avg-count">Sin reseñas todavía</p>
+          <div class="bars" id="bars"></div>
+        </div>
+        <div class="review-list">
+          <div class="card" id="review-form-card" hidden>
+            <h3 id="review-form-title">Escribe tu reseña</h3>
+            <form class="form" id="review-form" novalidate>
+              <fieldset class="rating-input">
+                <legend class="sr-only">Puntuación</legend>
+                <input type="radio" name="rating" id="s5" value="5"><label for="s5" title="5 estrellas">★<span class="sr-only">5 estrellas</span></label>
+                <input type="radio" name="rating" id="s4" value="4"><label for="s4" title="4 estrellas">★<span class="sr-only">4 estrellas</span></label>
+                <input type="radio" name="rating" id="s3" value="3"><label for="s3" title="3 estrellas">★<span class="sr-only">3 estrellas</span></label>
+                <input type="radio" name="rating" id="s2" value="2"><label for="s2" title="2 estrellas">★<span class="sr-only">2 estrellas</span></label>
+                <input type="radio" name="rating" id="s1" value="1"><label for="s1" title="1 estrella">★<span class="sr-only">1 estrella</span></label>
+              </fieldset>
+              <div class="field"><label for="rv-title">Título (opcional)</label><input class="input" id="rv-title" maxlength="80"></div>
+              <div class="field"><label for="rv-body">Tu opinión</label><textarea class="input" id="rv-body" maxlength="1500" required></textarea></div>
+              <p class="msg" id="rv-msg" role="status" aria-live="polite"></p>
+              <div class="row-actions">
+                <button class="btn primary" type="submit">Publicar reseña</button>
+                <button class="btn danger" type="button" id="rv-delete" hidden>Eliminar mi reseña</button>
+              </div>
+            </form>
+          </div>
+          <p class="muted" id="review-login" hidden><a href="/entrar.html?volver=/%23resenas">Inicia sesión</a> para escribir una reseña.</p>
+          <div class="review-list" id="review-list" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="acceso" aria-labelledby="t-acceso">
+    <div class="wrap">
+      <div class="card reveal">
+        <p class="eyebrow">Acceso privado</p>
+        <h2 id="t-acceso">Solo por invitación</h2>
+        <p class="lead">RMusic se distribuye solo a cuentas autorizadas. Cada descarga usa un enlace personal que caduca en minutos, y la app comprueba la huella SHA-256 y la firma de cada actualización antes de instalarla.</p>
+        <p class="muted">Estas medidas reducen la distribución no autorizada, pero no impiden que alguien copie una APK ya descargada. Si recibiste una invitación, ábrela para crear tu cuenta.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span>© <span id="year"></span> RMusic · Distribución privada para cuentas autorizadas</span>
+    <a href="/#acceso">Cómo funciona el acceso</a>
+  </div>
+</footer>
+</body>
+</html>

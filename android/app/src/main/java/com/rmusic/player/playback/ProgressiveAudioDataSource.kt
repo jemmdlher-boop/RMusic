@@ -62,7 +62,8 @@ internal class ProgressiveAudioDataSource(
         if (length == 0) return 0
         val current = session ?: throw IOException("Audio no abierto")
         if (remaining == 0L) return C.RESULT_END_OF_INPUT
-        var available = current.lock.withLock { (current.written - position).coerceAtLeast(0L) }
+        // Only the bytes saved without a gap from here: after a seek the file has holes.
+        var available = current.lock.withLock { current.availableFromLocked(position) }
         if (available == 0L) available = current.awaitRebuffer(reader, position)
         if (available == 0L) return C.RESULT_END_OF_INPUT
         val count = file!!.read(buffer, offset, minOf(length.toLong(), available,

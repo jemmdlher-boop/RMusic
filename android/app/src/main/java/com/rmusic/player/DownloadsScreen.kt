@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 
-@Composable internal fun DownloadsScreen(vm: ExtensionMusicViewModel) {
+@Composable internal fun DownloadsScreen(vm: ExtensionMusicViewModel, openSettings: () -> Unit) {
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val message by vm.downloadMessage.collectAsStateWithLifecycle()
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
@@ -25,8 +25,13 @@ import androidx.work.WorkInfo
     val finished = jobs.filter { it.state == WorkInfo.State.SUCCEEDED }
     val failed = jobs.filter { it.state == WorkInfo.State.FAILED || it.state == WorkInfo.State.CANCELLED }
     val visible = when (tab) { 0 -> active; 1 -> finished; else -> failed }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Descargas", fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(18.dp, 0.dp, 18.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            TabHeader("Descargas", when {
+                active.isNotEmpty() -> "${active.size} en curso"
+                else -> "Se guardan en Música / RMusic"
+            }) { SettingsButton(openSettings) }
+        }
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),

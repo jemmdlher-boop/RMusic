@@ -19,6 +19,8 @@ class PlayerController(context: Context, private val onChange: () -> Unit) : Pla
     private var controller: MediaController? = null
     private var pending: Pair<Song, List<Song>>? = null
     private var activeQueue: List<Song> = emptyList()
+    /** The songs of the current queue, in order. */
+    val queue: List<Song> get() { restoreQueueFromSession(); return activeQueue }
     val currentSong: Song? get() {
         restoreQueueFromSession()
         return activeQueue.firstOrNull { it.id == currentMediaId }
@@ -31,8 +33,9 @@ class PlayerController(context: Context, private val onChange: () -> Unit) : Pla
             val item = player.getMediaItemAt(index)
             val id = item.mediaId.toLongOrNull() ?: return@mapNotNull null
             val extras = item.mediaMetadata.extras
-            val uri = item.localConfiguration?.uri
-                ?: extras?.getString("rmusic_uri")?.let(Uri::parse)
+            // The saved URI first: a retried item carries an extra parameter in its own URI.
+            val uri = extras?.getString("rmusic_uri")?.let(Uri::parse)
+                ?: item.localConfiguration?.uri
                 ?: return@mapNotNull null
             val track = if (uri.scheme == "rmusic-online")
                 runCatching { JSONObject(uri.getQueryParameter("track").orEmpty()) }.getOrNull() else null
@@ -52,7 +55,7 @@ class PlayerController(context: Context, private val onChange: () -> Unit) : Pla
         val httpError = generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
         when (httpError?.responseCode) {
-            401, 403 -> "El proveedor rechazó el enlace de audio. Prueba otra fuente o revisa el acceso de la extensión."
+            401, 403 -> "YouTube rechazó el enlace de audio. Vuelve a intentarlo en unos segundos."
             404, 410 -> "El enlace de audio ya no está disponible. Vuelve a abrir la canción para obtener otro."
             else -> "No se pudo reproducir el audio. Revisa tu conexión o vuelve a abrir la canción."
         }
@@ -68,7 +71,6 @@ class PlayerController(context: Context, private val onChange: () -> Unit) : Pla
         }, MoreExecutors.directExecutor())
     }
 
-    val currentIndex: Int get() = controller?.currentMediaItemIndex ?: -1
     val isPlaying: Boolean get() = controller?.isPlaying == true
     val position: Long get() = controller?.currentPosition ?: 0L
     val duration: Long get() = controller?.duration?.coerceAtLeast(0L) ?: 0L

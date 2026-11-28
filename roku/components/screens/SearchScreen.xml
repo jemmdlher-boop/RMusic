@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Buscar: teclado en pantalla, categorías (Todo, Canciones, Álbumes, Artistas, Playlists) y resultados. -->
+<component name="SearchScreen" extends="Group">
+    <interface>
+        <field id="action" type="assocarray" alwaysNotify="true" />
+        <field id="focusIn" type="boolean" alwaysNotify="true" onChange="onFocusIn" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/common/Ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/SearchScreen.brs" />
+    <children>
+        <Label translation="[340,58]" width="600" color="0xFFFFFFFF" text="Buscar">
+            <Font role="font" uri="font:BoldSystemFontFile" size="64" />
+        </Label>
+        <MiniKeyboard id="keyboard" translation="[340,160]" />
+        <Label id="hint" translation="[340,858]" width="540" color="0x7D768FFF" wrap="false" text="También puedes buscar con la voz del control.">
+            <Font role="font" uri="font:SystemFontFile" size="24" />
+        </Label>
+        <ButtonRow id="chips" translation="[930,160]" height="64" spacing="14" />
+        <MarkupList id="results" translation="[930,250]" itemComponentName="ListRow" itemSize="[890,100]" itemSpacing="[0,8]"
+            numRows="7" drawFocusFeedback="false" vertFocusAnimationStyle="floatingFocus" />
+        <Poster id="spinner" translation="[1327,500]" width="96" height="96" uri="pkg:/images/spinner.png" visible="false" />
+        <Animation id="spin" duration="1" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator key="[0,1]" keyValue="[0,-6.2832]" fieldToInterp="spinner.rotation" />
+        </Animation>
+        <Label id="status" translation="[930,320]" width="890" horizAlign="center" color="0xB4AEC4FF" wrap="true"
+            text="Busca canciones, álbumes, artistas y playlists.">
+            <Font role="font" uri="font:SystemFontFile" size="30" />
+        </Label>
+        <Timer id="debounce" duration="0.8" repeat="false" />
+    </children>
+</component>

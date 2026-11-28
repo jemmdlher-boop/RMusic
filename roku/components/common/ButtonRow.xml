@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fila horizontal de botones para el control remoto (izquierda/derecha y OK). Cada botón:
+  { id, text, icon, active, big }. Con texto es una píldora; solo con icono es un círculo.
+  `selected` avisa del id elegido; en los bordes las flechas pasan al contenedor.
+-->
+<component name="ButtonRow" extends="Group">
+    <interface>
+        <field id="buttons" type="array" onChange="build" />
+        <field id="focusedIndex" type="integer" value="0" onChange="paint" />
+        <field id="selected" type="string" alwaysNotify="true" />
+        <field id="spacing" type="integer" value="18" />
+        <field id="height" type="integer" value="76" />
+        <field id="centerWidth" type="integer" value="0" />
+        <field id="hasFocus" type="boolean" value="false" onChange="paint" />
+        <field id="totalWidth" type="integer" value="0" />
+        <!-- Pasiva: no atiende teclas (las deja pasar al contenedor), p. ej. mientras está oculta. -->
+        <field id="passive" type="boolean" value="false" />
+        <function name="updateButton" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/common/Ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/common/ButtonRow.brs" />
+    <children>
+        <Group id="holder" />
+    </children>
+</component>

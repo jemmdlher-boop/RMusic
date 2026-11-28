@@ -1,5 +1,7 @@
 package com.rmusic.player
 
+import com.rmusic.player.connect.RokuCast
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,8 +15,6 @@ import com.rmusic.player.data.Song
 import com.rmusic.player.data.SortMode
 import com.rmusic.player.data.CloudSync
 import com.rmusic.player.data.RemotePlayback
-import com.rmusic.player.data.AccountCloud
-import com.rmusic.player.data.AccountLibrary
 import com.rmusic.player.playback.PlayerController
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -35,7 +35,6 @@ data class LibraryState(
     val playlists: List<Playlist> = emptyList(),
     val playCounts: Map<Long, Int> = emptyMap(),
     val recent: Map<Long, Int> = emptyMap(),
-    val weeklyPlayCounts: Map<Long, Int> = emptyMap(),
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
     val playbackError: String? = null,
@@ -60,16 +59,62 @@ data class PlaybackProgress(
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val store = LocalStore(application)
-    private val accountLibrary = AccountLibrary(application, store)
-    private var accountSyncRunning = false
-    private val _accountStatus = MutableStateFlow("")
-    val accountStatus = _accountStatus.asStateFlow()
+    private val onlineSongs = com.rmusic.player.data.SavedOnlineSongs(application)
     private val lyricsCache = LyricsCache(application)
-    private val _state = MutableStateFlow(LibraryState(favorites = store.favorites(), playlists = store.playlists(), playCounts = store.playCounts(), recent = store.recent(), weeklyPlayCounts = store.weeklyPlayCounts(), manualSongOrder = store.manualSongOrder(), sort = store.sortMode(), ascending = store.sortAscending()))
+    private val _state = MutableStateFlow(LibraryState(favorites = store.favorites(), playlists = store.playlists(), playCounts = store.playCounts(), recent = store.recent(), manualSongOrder = store.manualSongOrder(), sort = store.sortMode(), ascending = store.sortAscending()))
     val state = _state.asStateFlow()
     private val _playbackProgress = MutableStateFlow(PlaybackProgress())
     val playbackProgress = _playbackProgress.asStateFlow()
     private val player = PlayerController(application) { syncPlayer() }
+    /** Exact position of the audio right now (main thread), for keeping the music video in step. */
+    fun livePosition(): Long = RokuCast.state.value?.takeIf { casting }?.positionNow() ?: player.position
+
+    // ---------------------------------------------------------------- Roku TV
+    // While a TV plays, the player screen, its buttons and the songs the user taps act on the TV
+    // (RokuCast); the phone's own player stays paused. See connect/RokuCast.kt.
+    internal val castDevice = RokuCast.device
+    private val casting: Boolean get() = RokuCast.device.value != null
+
+    /** Sends the current queue to [device] from the current song and position. */
+    internal fun castTo(device: RokuCast.Device, done: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val current = _state.value.currentSong
+            val queue = player.queue.ifEmpty { listOfNotNull(current) }
+            val index = queue.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
+            val ok = current != null && RokuCast.play(getApplication(), device, queue, index, player.position)
+            if (ok) player.pause()
+            done(ok)
+        }
+    }
+
+    /** Music back on the phone: the TV stops, the phone stays on the same song, paused. */
+    fun stopCasting() {
+        val tv = RokuCast.state.value
+        viewModelScope.launch {
+            RokuCast.disconnect(stopTv = true)
+            val song = _state.value.currentSong ?: return@launch
+            val queue = player.queue
+            if (queue.any { it.id == song.id }) {
+                player.play(song, queue)
+                tv?.let { player.seek(it.positionNow()) }
+                player.pause()
+            }
+            syncPlayer()
+        }
+    }
+
+    private fun applyCastState(tv: RokuCast.TvState?) {
+        if (tv == null || !casting) return
+        val song = RokuCast.songFor(tv.id, tv.index) ?: return
+        if (lyricsSongId != song.id) loadLyricsFor(song)
+        val previous = _state.value
+        if (previous.currentSong?.id != song.id || previous.isPlaying != tv.playing) {
+            _state.value = previous.copy(currentSong = song, isPlaying = tv.playing, playbackError = null)
+        }
+        _playbackProgress.value = PlaybackProgress(tv.positionNow(), tv.durationMs.takeIf { it > 0 } ?: song.duration)
+    }
+    private var startClockSongId: Long? = null
+    private var startClockAt = 0L
     private var libraryRefreshJob: kotlinx.coroutines.Job? = null
     private var activeRefresh: kotlinx.coroutines.Job? = null
     private var onlineQueueJob: kotlinx.coroutines.Job? = null
@@ -87,21 +132,17 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val lyricsAttempts = mutableMapOf<Long, Long>()
     private val lyricsSlots = Semaphore(2)
     private var lyricsSongId: Long? = null
-    private var lastListeningSecond = SystemClock.elapsedRealtime() / 1000L
     @Volatile private var appInForeground = true
-    private var pendingListeningSeconds = 0L
     private var cloudSyncJob: kotlinx.coroutines.Job? = null
     private var suppressPlaybackSyncUntil = 0L
     private var lastPublishedSongId: Long? = null
     private var lastPublishedPlaying: Boolean? = null
 
     init {
-        viewModelScope.launch {
-            while (isActive) {
-                syncAccountLibrary()
-                delay(20_000L)
-            }
-        }
+        viewModelScope.launch { RokuCast.state.collect { applyCastState(it) } }
+        // The TV reports every few seconds; the progress bar moves smoothly in between.
+        viewModelScope.launch { while (true) { delay(500); if (casting) applyCastState(RokuCast.state.value) } }
+        viewModelScope.launch(Dispatchers.IO) { com.rmusic.player.data.LegacyAccountCleanup.run(getApplication()) }
         viewModelScope.launch(Dispatchers.IO) {
             if (CloudSync.pull(store)) {
                 val favorites = store.favorites()
@@ -115,7 +156,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             while (isActive) {
                 syncPlayer()
-                trackListeningTime()
                 checkSleepTimer()
                 delay(
                     when {
@@ -139,7 +179,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setAppInForeground(inForeground: Boolean) {
         appInForeground = inForeground
-        if (inForeground) syncPlayer() else flushListeningTime()
+        if (inForeground) syncPlayer()
     }
 
     fun refresh(): kotlinx.coroutines.Job {
@@ -158,7 +198,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 _state.value = _state.value.copy(loading = true)
             }
             val songs = withContext(Dispatchers.IO) {
-                (runCatching { MusicScanner.scan(getApplication()) }.getOrDefault(emptyList()) + accountLibrary.savedSongs()).distinctBy { it.id }
+                (runCatching { MusicScanner.scan(getApplication()) }.getOrDefault(emptyList()) + onlineSongs.savedSongs()).distinctBy { it.id }
             }
             val previous = _state.value
             if (previous.songs != songs || previous.loading) {
@@ -207,10 +247,19 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
     fun play(song: Song, queue: List<Song> = _state.value.songs) {
+        RokuCast.device.value?.let { tv ->
+            // On the TV: catalog songs and the ones stored on the phone alike.
+            val index = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+            _state.value = _state.value.copy(currentSong = song, isPlaying = true, playbackError = null)
+            viewModelScope.launch { RokuCast.play(getApplication(), tv, queue, index) }
+            return
+        }
         // Begin resolving the online source before artwork, lyrics and screen
         // state are refreshed. PlayerController reuses this same cache session.
         if (song.uri.scheme == "rmusic-online")
             com.rmusic.player.playback.OnlineQueue.startPlayback(getApplication<Application>(), song.uri)
+        startClockSongId = song.id
+        startClockAt = SystemClock.elapsedRealtime()
         val savedLyrics = lyricsCache.load(song.id)
         lyricsSongId = song.id
         _playbackProgress.value = PlaybackProgress()
@@ -226,8 +275,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             store.increment(song.id)
             val counts = store.playCounts()
             val recent = store.recent()
-            val weekly = store.weeklyPlayCounts()
-            withContext(Dispatchers.Main) { _state.value = _state.value.copy(playCounts = counts, recent = recent, weeklyPlayCounts = weekly) }
+            withContext(Dispatchers.Main) { _state.value = _state.value.copy(playCounts = counts, recent = recent) }
             scheduleCloudSync()
         }
         requestLyrics(song)
@@ -257,10 +305,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun togglePlayback() = player.toggle()
-    fun next() = player.next()
-    fun previous() = player.previous()
-    fun seek(value: Long) = player.seek(value)
+    fun togglePlayback() {
+        if (!casting) return player.toggle()
+        val playing = RokuCast.state.value?.playing == true
+        viewModelScope.launch { RokuCast.command(if (playing) "pause" else "resume") }
+    }
+    fun next() { if (casting) viewModelScope.launch { RokuCast.command("next") } else player.next() }
+    fun previous() { if (casting) viewModelScope.launch { RokuCast.command("previous") } else player.previous() }
+    fun seek(value: Long) { if (casting) viewModelScope.launch { RokuCast.command("seek", value) } else player.seek(value) }
     fun toggleShuffle() = player.toggleShuffle()
     fun cycleRepeatMode() = player.cycleRepeatMode()
     fun setSleepTimer(minutes: Int?) {
@@ -335,7 +387,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
     private fun savePlaylists(items: List<Playlist>) {
         _state.value.currentSong?.takeIf { song -> items.any { song.id in it.songIds } }?.let { song ->
-            viewModelScope.launch(Dispatchers.IO) { accountLibrary.rememberSong(song) }
+            viewModelScope.launch(Dispatchers.IO) { onlineSongs.rememberSong(song) }
             if (_state.value.songs.none { it.id == song.id }) _state.value = _state.value.copy(songs = _state.value.songs + song)
         }
         _state.value = _state.value.copy(playlists = items)
@@ -347,42 +399,26 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         cloudSyncJob = viewModelScope.launch(Dispatchers.IO) {
             delay(900)
             CloudSync.push(store)
-            withContext(Dispatchers.Main) { syncAccountLibrary() }
         }
     }
-    fun syncAccountLibrary() {
-        if (accountSyncRunning || _state.value.loading || !AccountCloud.connected(getApplication())) return
-        accountSyncRunning = true
-        val snapshot = _state.value
-        val account = store.syncAccountKey()
-        viewModelScope.launch {
-            try {
-                val incoming = withContext(Dispatchers.IO) { accountLibrary.exchange(snapshot.songs, snapshot.playlists) }
-                // A network response cannot replace edits made while it was loading.
-                if (store.syncAccountKey() == account && _state.value.playlists == snapshot.playlists) {
-                    withContext(Dispatchers.IO) { accountLibrary.accept(incoming) }
-                    if (store.syncAccountKey() == account && _state.value.playlists == snapshot.playlists) {
-                        store.savePlaylists(incoming.playlists)
-                        _state.value = _state.value.copy(
-                            songs = (_state.value.songs + incoming.songs).distinctBy { it.id },
-                            playlists = incoming.playlists)
-                    }
-                    _accountStatus.value = if (incoming.record.optInt("conflicts") > 0)
-                        "Sincronizada. Los cambios simultáneos se conservaron como copias."
-                    else "Playlists sincronizadas con tu cuenta."
-                }
-            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
-            catch (error: Exception) { _accountStatus.value = error.message ?: "No se pudo sincronizar. Tus playlists locales se conservan." }
-            finally { accountSyncRunning = false }
-        }
+    private fun reportStartTime(song: Song) {
+        val elapsed = SystemClock.elapsedRealtime() - startClockAt
+        startClockSongId = null
+        val origin = com.rmusic.player.playback.PlaybackDiagnostics.describe(song.uri) ?: return
+        val text = "Sonó en %.1f s · %s".format(java.util.Locale.getDefault(), elapsed / 1000.0, origin)
+        android.util.Log.i("RMusicOnline", text)
     }
+
     private fun syncPlayer() {
+        // While a TV plays, the screen follows the TV, not the paused phone player.
+        if (casting) return
         val previous = _state.value
         val current = player.currentSong ?: previous.currentSong ?: return
         if (lyricsSongId != current.id) loadLyricsFor(current)
         val position = player.position.coerceAtLeast(0L)
         val duration = player.duration.coerceAtLeast(0L)
         val isPlaying = player.isPlaying
+        if (isPlaying && startClockSongId == current.id) reportStartTime(current)
         val shuffleEnabled = player.shuffleEnabled
         val repeatMode = player.repeatMode
         val progress = PlaybackProgress(position, duration)
@@ -420,8 +456,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             viewModelScope.launch {
                 val selected = withContext(Dispatchers.IO) {
                     _state.value.songs.firstOrNull { normalized(it.title) == normalized(title) && normalized(it.artist) == normalized(artist) }
-                        ?: ExtensionRuntime.findTrack(getApplication<Application>(), title, artist)?.let { (source, track) ->
-                            com.rmusic.player.playback.OnlineQueue.song(source, track)
+                        ?: com.rmusic.player.engine.MusicEngine.findTrack(getApplication<Application>(), title, artist)?.let { track ->
+                            com.rmusic.player.playback.OnlineQueue.song(com.rmusic.player.engine.MusicEngine.SOURCE, track)
                         }
                 } ?: return@launch
                 play(selected, listOf(selected))
@@ -433,25 +469,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             if (remote.positionMs > 0L && kotlin.math.abs(player.position - remote.positionMs) > 5_000L) seek(remote.positionMs)
             if (remote.playing != player.isPlaying) player.toggle()
         }
-    }
-    private fun trackListeningTime() {
-        val nowSecond = SystemClock.elapsedRealtime() / 1000L
-        if (_state.value.isPlaying && nowSecond > lastListeningSecond) {
-            val elapsed = nowSecond - lastListeningSecond
-            lastListeningSecond = nowSecond
-            pendingListeningSeconds += elapsed
-            if (pendingListeningSeconds >= 30L) flushListeningTime()
-        } else if (!_state.value.isPlaying) {
-            lastListeningSecond = nowSecond
-            flushListeningTime()
-        }
-    }
-
-    private fun flushListeningTime() {
-        val seconds = pendingListeningSeconds
-        if (seconds <= 0L) return
-        pendingListeningSeconds = 0L
-        store.addWeeklyListeningSeconds(seconds)
     }
     private fun checkSleepTimer() {
         val end = _state.value.sleepTimerEndsAt ?: return
@@ -482,7 +499,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                     lyricsAttempts[song.id] = System.currentTimeMillis()
                     val found = withContext(Dispatchers.IO) {
                         val local = LyricsRepository.find(song)
-                        if (local.lines.isNotEmpty()) local else runCatching { ExtensionRuntime.lyrics(getApplication(), song) }.getOrNull() ?: local
+                        local
                     }
                     val result = if (found.lines.isNotEmpty() || found.plain.isNotBlank()) found else saved ?: found
                     withContext(Dispatchers.IO) { lyricsCache.save(song.id, result) }
@@ -506,9 +523,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             try {
                 lyricsSlots.withPermit {
                     val synchronized = withContext(Dispatchers.IO) {
-                        val extension = runCatching { ExtensionRuntime.lyrics(getApplication(), song) }.getOrNull()
-                        if (extension?.lines?.isNotEmpty() == true) extension
-                        else LyricsRepository.find(song).takeIf { it.lines.isNotEmpty() }
+                        LyricsRepository.find(song).takeIf { it.lines.isNotEmpty() }
                     }
                     if (synchronized != null) {
                         withContext(Dispatchers.IO) { lyricsCache.save(song.id, synchronized) }
@@ -526,7 +541,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
     override fun onCleared() {
-        flushListeningTime()
         if (observingLibrary) getApplication<Application>().contentResolver.unregisterContentObserver(libraryObserver)
         player.release()
         super.onCleared()

@@ -20,8 +20,17 @@ internal object DownloadDuplicates {
     fun library(context: Context): List<Song> =
         try { MusicScanner.scan(context) } catch (_: SecurityException) { emptyList() }
 
+    // Index of the library by title and artist, rebuilt only when the library list changes. Every
+    // online play checks the library first, so this keeps that check off the start time.
+    @Volatile private var libraryIndex: Pair<List<Song>, Map<String, List<Song>>>? = null
+
+    private fun index(songs: List<Song>): Map<String, List<Song>> {
+        libraryIndex?.let { (list, map) -> if (list === songs) return map }
+        return songs.groupBy { localKey(it.title, it.artist) }.also { libraryIndex = songs to it }
+    }
+
     fun localSong(track: JSONObject, songs: List<Song>): Song? {
-        return findLocal(track, songs.groupBy { localKey(it.title, it.artist) })
+        return findLocal(track, index(songs))
     }
 
     /**
@@ -30,7 +39,7 @@ internal object DownloadDuplicates {
      * the entire library when the user changed tracks.
      */
     fun localQueue(tracks: List<JSONObject>, songs: List<Song>): List<Song?> {
-        val byTitleAndArtist = songs.groupBy { localKey(it.title, it.artist) }
+        val byTitleAndArtist = index(songs)
         return tracks.map { track -> findLocal(track, byTitleAndArtist) }
     }
 

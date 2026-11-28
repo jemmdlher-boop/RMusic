@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Escena principal de RMusic: menú lateral, pantallas apiladas, mini reproductor, reproductor a
+  pantalla completa, menú de opciones y la cola con el nodo Audio.
+-->
+<component name="MainScene" extends="Scene">
+    <interface>
+        <field id="exitApp" type="boolean" value="false" />
+        <!-- Órdenes del celular (parámetros de /launch o /input de ECP). -->
+        <field id="remoteCommand" type="assocarray" alwaysNotify="true" onChange="onRemoteCommand" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/common/Ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+    <script type="text/brightscript" uri="pkg:/components/PlayerLogic.brs" />
+    <script type="text/brightscript" uri="pkg:/components/RemoteLogic.brs" />
+    <children>
+        <Poster id="bg" width="1920" height="1080" uri="pkg:/images/bg.jpg" />
+        <!-- Fondo dinámico de la canción que suena (todas las pantallas): portada desenfocada
+             (una versión de 24 px ampliada) y el color de la portada, con un velo para leer bien. -->
+        <Group id="ambient" opacity="0">
+            <Poster id="ambBack" translation="[-160,-560]" width="2240" height="2240" loadWidth="24" loadHeight="24" loadDisplayMode="scaleToZoom" opacity="0.55" />
+            <Rectangle id="ambTint" width="1920" height="1080" color="0x22123AFF" opacity="0" />
+            <Rectangle width="1920" height="1080" color="0x07060CFF" opacity="0.55" />
+            <Poster width="1920" height="1080" uri="pkg:/images/bg.jpg" opacity="0.35" />
+        </Group>
+        <Animation id="ambFade" duration="1.2" easeFunction="inOutCubic">
+            <FloatFieldInterpolator id="ambFadeValue" key="[0,0.45,1]" keyValue="[1,0.15,1]" fieldToInterp="ambient.opacity" />
+        </Animation>
+        <Group id="screens" />
+
+        <!-- Menú lateral: abierto (300 px) cuando tiene el foco; plegado en una tira de iconos
+             (112 px) mientras se navega el contenido, que entonces se corre a la izquierda. -->
+        <Group id="nav">
+            <Rectangle id="navBg" width="300" height="1080" color="0x07060CE8" />
+            <Rectangle id="navLine" translation="[300,0]" width="2" height="1080" color="0xFFFFFF14" />
+            <Poster translation="[24,56]" width="64" height="64" uri="pkg:/images/logo_small.png" />
+            <Label id="navTitle" translation="[100,64]" width="180" color="0xFFFFFFFF" text="RMusic">
+                <Font role="font" uri="font:BoldSystemFontFile" size="36" />
+            </Label>
+            <MarkupList id="navList" translation="[22,170]" itemComponentName="NavItem" itemSize="[236,68]" itemSpacing="[0,10]"
+                numRows="6" drawFocusFeedback="false" vertFocusAnimationStyle="floatingFocus" />
+        </Group>
+        <Animation id="navAnim" duration="0.32" easeFunction="outCubic">
+            <FloatFieldInterpolator id="navBgW" key="[0,1]" keyValue="[300,112]" fieldToInterp="navBg.width" />
+            <Vector2DFieldInterpolator id="navLineX" key="[0,1]" keyValue="[[300,0],[112,0]]" fieldToInterp="navLine.translation" />
+            <FloatFieldInterpolator id="navTitleO" key="[0,1]" keyValue="[1,0]" fieldToInterp="navTitle.opacity" />
+            <Vector2DFieldInterpolator id="screensX" key="[0,1]" keyValue="[[0,0],[-200,0]]" fieldToInterp="screens.translation" />
+            <Vector2DFieldInterpolator id="barX" key="[0,1]" keyValue="[[0,0],[-200,0]]" fieldToInterp="nowBarLayer.translation" />
+        </Animation>
+
+        <!-- Barra "Reproduciendo" abajo en todas las pantallas salvo Inicio (se mueve con el
+             contenido cuando el menú se pliega). Abajo la selecciona y OK abre el reproductor. -->
+        <Group id="nowBarLayer">
+            <!-- Tarjeta pequeña abajo a la izquierda (bajo los botones de cada pantalla). -->
+            <Group id="nowBar" translation="[340,920]" visible="false">
+                <Poster id="barRing" translation="[-7,-7]" width="434" height="110" uri="pkg:/images/focus_card.9.png" visible="false" />
+                <Poster id="barGlow" translation="[-30,-40]" width="480" height="180" uri="pkg:/images/glow.png" blendColor="0xFF2BD6FF" opacity="0.18" />
+                <Poster width="420" height="96" uri="pkg:/images/panel.9.png" blendColor="0x1B1530FF" opacity="0.96" />
+                <Poster id="barCover" translation="[10,10]" width="76" height="76" loadWidth="160" loadHeight="160" loadDisplayMode="scaleToZoom"
+                    failedBitmapUri="pkg:/images/cover_placeholder.jpg" loadingBitmapUri="pkg:/images/cover_placeholder.jpg" />
+                <Label id="barTitle" translation="[100,14]" width="250" color="0xFFFFFFFF" wrap="false">
+                    <Font role="font" uri="font:BoldSystemFontFile" size="24" />
+                </Label>
+                <Label id="barArtist" translation="[100,46]" width="250" color="0xB4AEC4FF" wrap="false">
+                    <Font role="font" uri="font:SystemFontFile" size="20" />
+                </Label>
+                <!-- Mini ecualizador: baila mientras suena, quieto en pausa. -->
+                <Group id="barEq" translation="[372,30]">
+                    <Rectangle id="eq0" translation="[0,0]" width="7" height="32" color="0x19D9FFFF" scaleRotateCenter="[3,32]" />
+                    <Rectangle id="eq1" translation="[11,0]" width="7" height="32" color="0xFF5A3CFF" scaleRotateCenter="[3,32]" />
+                    <Rectangle id="eq2" translation="[22,0]" width="7" height="32" color="0xFF2BD6FF" scaleRotateCenter="[3,32]" />
+                </Group>
+                <Rectangle translation="[100,80]" width="306" height="4" color="0xFFFFFF22" />
+                <Poster id="barFill" translation="[100,80]" width="1" height="4" uri="pkg:/images/bar_gradient.png" visible="false" />
+            </Group>
+            <Animation id="barEqAnim" duration="0.9" repeat="true" easeFunction="linear">
+                <Vector2DFieldInterpolator key="[0,0.33,0.66,1]" keyValue="[[1,0.35],[1,1],[1,0.55],[1,0.35]]" fieldToInterp="eq0.scale" />
+                <Vector2DFieldInterpolator key="[0,0.33,0.66,1]" keyValue="[[1,0.9],[1,0.4],[1,1],[1,0.9]]" fieldToInterp="eq1.scale" />
+                <Vector2DFieldInterpolator key="[0,0.33,0.66,1]" keyValue="[[1,0.6],[1,0.85],[1,0.3],[1,0.6]]" fieldToInterp="eq2.scale" />
+            </Animation>
+        </Group>
+
+        <!-- Mini reproductor: arriba a la derecha, enfocable (Arriba desde Inicio, OK lo abre). -->
+        <Group id="mini" translation="[1396,92]" visible="false">
+            <Poster id="miniRing" translation="[-8,-8]" width="444" height="196" uri="pkg:/images/focus_card.9.png" visible="false" />
+            <Poster id="miniBg" width="428" height="180" uri="pkg:/images/panel.9.png" blendColor="0x14111FFF" opacity="0.9" />
+            <Poster id="miniCover" translation="[16,16]" width="148" height="148" loadWidth="300" loadHeight="300" loadDisplayMode="scaleToZoom"
+                failedBitmapUri="pkg:/images/cover_placeholder.jpg" loadingBitmapUri="pkg:/images/cover_placeholder.jpg" />
+            <Poster id="miniIcon" translation="[380,18]" width="30" height="30" uri="pkg:/images/ic_pause.png" blendColor="0x19D9FFFF" />
+            <Label id="miniTitle" translation="[180,20]" width="196" color="0xFFFFFFFF" wrap="true" maxLines="2">
+                <Font role="font" uri="font:BoldSystemFontFile" size="26" />
+            </Label>
+            <Label id="miniArtist" translation="[180,94]" width="232" color="0xB4AEC4FF" wrap="false">
+                <Font role="font" uri="font:SystemFontFile" size="22" />
+            </Label>
+            <Rectangle translation="[180,136]" width="232" height="4" color="0xFFFFFF26" />
+            <Poster id="miniFill" translation="[180,136]" width="1" visible="false" height="4" uri="pkg:/images/bar_gradient.png" />
+            <Label id="miniHint" translation="[180,146]" width="232" color="0x7D768FFF" text="OK: abrir reproductor">
+                <Font role="font" uri="font:SystemFontFile" size="18" />
+            </Label>
+        </Group>
+
+        <Group id="playerLayer">
+            <!-- Videoclip de fondo (detrás de la información del reproductor). -->
+            <Video id="bgVideo" width="1920" height="1080" visible="false" enableUI="false" enableTrickPlay="false" />
+        </Group>
+
+        <Group id="toast" visible="false">
+            <Poster id="toastBg" uri="pkg:/images/pill.9.png" blendColor="0x241E36FF" height="76" />
+            <Label id="toastText" height="76" vertAlign="center" color="0xFFFFFFFF">
+                <Font role="font" uri="font:SystemFontFile" size="28" />
+            </Label>
+        </Group>
+        <OptionsMenu id="menu" visible="false" />
+        <Splash id="splash" />
+
+        <Audio id="audio" />
+        <Timer id="toastTimer" duration="3.2" repeat="false" />
+        <Timer id="errorTimer" duration="4" repeat="false" />
+        <Timer id="startTimer" duration="25" repeat="false" />
+        <Timer id="clipTimer" duration="20" repeat="false" />
+        <Timer id="waitTimer" duration="7" repeat="false" />
+        <Timer id="saveTimer" duration="20" repeat="true" />
+        <Timer id="stateTimer" duration="5" repeat="true" />
+        <Timer id="syncTimer" duration="1" repeat="true" />
+    </children>
+</component>

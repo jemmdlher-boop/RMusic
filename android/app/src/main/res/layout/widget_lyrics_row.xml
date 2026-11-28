@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget "Letra" en una fila (4×1): la canción y la línea que suena. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/widget_backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ProgressBar
+                android:id="@+id/widget_equalizer"
+                android:layout_width="12dp"
+                android:layout_height="10dp"
+                android:layout_marginEnd="6dp"
+                android:indeterminate="true"
+                android:indeterminateDrawable="@drawable/widget_equalizer"
+                android:indeterminateOnly="true"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_song"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:singleLine="true"
+                android:text="RMusic · Letra"
+                android:textColor="#FF7FE6FF"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <ViewFlipper
+            android:id="@+id/widget_lyric_flipper"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:inAnimation="@anim/widget_lyric_in"
+            android:outAnimation="@anim/widget_lyric_out">
+
+            <TextView
+                android:id="@+id/widget_lyric_a"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:singleLine="true"
+                android:text="La letra aparecerá aquí"
+                android:textColor="#FFFFFFFF"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/widget_lyric_b"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:singleLine="true"
+                android:textColor="#FFFFFFFF"
+                android:textSize="16sp" />
+        </ViewFlipper>
+    </LinearLayout>
+</FrameLayout>

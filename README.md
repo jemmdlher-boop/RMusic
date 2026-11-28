@@ -6,16 +6,22 @@ Spotify Web aporta búsquedas, inicio, artistas, álbumes, playlists, portadas e
 
 ## Aplicación Android
 
-El código Android está en [`android/`](android/README.md). La versión 1.5.0 incluye
-este paquete 0.2.0 y reemplaza automáticamente los proveedores anteriores al
-actualizar. Las canciones descargadas, las playlists y las preferencias se
-conservan. El catálogo de Android ya no consulta el repositorio anterior.
+El código Android está en [`android/`](android/README.md) (versión 1.5.0). Ya no usa la extensión ni un
+backend: trae su propio motor en Kotlin (Spotify Web para el catálogo y YouTube para el audio), sin
+servidores ni cuentas. Incluye un actualizador propio para copias instaladas fuera de Google Play y la
+configuración de firma y R8 para publicar. El sitio de distribución privada (servidor Node sin
+dependencias) está en [`android/sitio-web/`](android/sitio-web/INSTRUCCIONES.md).
 
-Abre `android/` en Android Studio para compilar. Los ajustes privados de nube
-pueden indicarse en `android/local.properties` como `rmusic.cloud.url=...`, o
-mediante la propiedad Gradle `RMUSIC_CLOUD_URL`; ese archivo local no se sube.
-El ID OAuth público está en `gradle.properties`; la firma de la APK debe estar
-registrada en el mismo proyecto Google para iniciar sesión.
+Abre `android/` en Android Studio para compilar. El keystore y sus contraseñas nunca se suben: van en
+`android/keystore.properties` (ignorado) o en variables de entorno.
+
+## Canal para Roku
+
+El canal está en [`roku/`](roku/README.md). Es independiente: lleva su propio motor en BrightScript y se
+empaqueta con `roku/empaquetar.ps1` para instalarlo en modo desarrollador.
+
+> Las secciones siguientes describen la extensión `.sflx` y el puente anterior; se conservan como
+> referencia histórica.
 
 ## Configuración de la extensión
 

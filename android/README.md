@@ -1,32 +1,33 @@
 # RMusic
 
+## Navegación (Android)
+
+- Barra inferior flotante con cuatro secciones: **Inicio**, **Buscar**, **Biblioteca** y **Descargas**. Descargas muestra un contador con las descargas en curso.
+- **Biblioteca** reúne Canciones, Álbumes, Playlists y Favoritos con chips de sección. Desde ahí se crean las playlists y se reproducen todos los favoritos.
+- Ajustes se abre con el engranaje de Inicio, Biblioteca o Descargas. Está organizado en Apariencia, Biblioteca y letras, Música en línea, Almacenamiento y Acerca de. La app ya no usa cuenta de Google: todo se guarda en el teléfono.
+- El reproductor completo incluye un temporizador de apagado (15–90 min).
+- Se retiraron funciones sin uso: estadísticas semanales que no se mostraban, el aviso «Mostrar tiempo de inicio» la elección de proveedor principal y el catálogo de extensiones.
+
 ## RMusic Connect
 
 Mientras la aplicación está abierta, el teléfono puede actuar como intermediario para Roku dentro de la misma Wi-Fi. También detecta automáticamente una laptop con RMusic y la usa como coordinador principal para compartir canción, posición y controles; si no hay laptop, el teléfono anuncia su propio servicio local.
 
 ## Inicio y reproducción en línea (Android)
 
-- Inicio muestra el contenido de `getHomeFeed` de la extensión seleccionada. Si no ofrece Inicio, busca contenido relacionado con un artista de la biblioteca local. Se conservan canciones locales y playlists.
+- Inicio muestra las secciones de Spotify (canciones en tendencia, artistas, álbumes, radios y rankings) en el idioma del teléfono. Si no hay secciones, busca contenido relacionado con un artista de la biblioteca local.
 - Pulsa una canción del catálogo o el botón de reproducir en la búsqueda para escuchar sin guardar un archivo en Música/RMusic. Descargar sigue siendo una acción independiente.
-- El reproductor usa una caché temporal progresiva con una respuesta HTTP continua. Si un enlace falla al abrirse, intenta otras fuentes con un límite de tres candidatos por proveedor; se puede cancelar la preparación. Los rechazos HTTP 401/403 se distinguen de los errores generales de conexión.
-- La reproducción requiere Internet, una extensión activa y acceso válido al proveedor. El motor resuelve enlaces HTTPS directos en un entorno aislado, conserva las cabeceras solo en memoria y no ejecuta la transferencia de archivo de la extensión.
-- Las extensiones que necesitan preparar, convertir o descifrar un archivo no ofrecen reproducción directa mediante este adaptador. En ese caso se intenta otro proveedor activo y, si ninguno resuelve audio, se muestra un aviso. La disponibilidad depende de cada servicio.
-- El Inicio usa tarjetas uniformes y la paleta dinámica de la aplicación. Se retiró la antigua sección externa «Más de tus artistas».
+- El reproductor lee el audio por bloques de 1 MB con una caché temporal, por eso se puede adelantar a cualquier punto. Si un enlace se rechaza, primero se renueva el del mismo archivo y luego se pasa al siguiente candidato (como máximo tres). Los rechazos HTTP 401/403 se distinguen de los errores generales de conexión.
+- La reproducción requiere Internet y depende de la disponibilidad de Spotify y YouTube.
 
-## Ajustes y catálogo de extensiones (Android)
+## Motor de música (Android)
 
-- Abre Ajustes con el engranaje de Inicio. Las tarjetas agrupan extensiones, apariencia, biblioteca, letras, descargas y caché.
-- Los controles de color dinámico, desenfoque, alta fluidez, letras automáticas, SoundCloud y descargas por Wi-Fi guardan la preferencia y se aplican en la app.
-- Android incluye una única extensión: `rmusic-spotify-youtube` 0.2.0. Spotify Web aporta Inicio, búsquedas, álbumes, artistas, playlists y portadas; YouTube Music aporta audio directo para reproducción y descargas.
-- En la primera apertura tras actualizar, se verifica e instala el paquete incluido y después se retiran las extensiones anteriores. Se conservan música descargada, playlists, letras, cuenta y preferencias de apariencia.
-- El catálogo usa exclusivamente el paquete incluido y no vuelve a importar proveedores del antiguo repositorio. El acceso a la música sigue necesitando Internet y depende de la disponibilidad de Spotify y YouTube.
-- Las canciones guardadas con origen `spotify-web` se resuelven mediante el proveedor unificado conservando sus identificadores de Spotify.
-- La instalación valida SHA-256, identidad, versión, estructura ZIP y límites de tamaño. Guarda el paquete en el espacio privado de RMusic; permite desinstalarlo sin borrar canciones.
-- Los paquetes instalados se ejecutan mediante el motor de extensiones. Cada proveedor conserva sus requisitos de acceso y sus capacidades de búsqueda y descarga.
-- La caché de portadas se puede limpiar sin eliminar música, letras ni extensiones. La carpeta de descarga mostrada es informativa: Music/RMusic.
-- Validación: compilación Kotlin y pruebas de rechazo de paquetes alterados, sin manifiesto, con rutas inseguras o expansión excesiva. Pendiente de empaquetado APK y revisión visual en teléfono.
+RMusic trae su propio motor en Kotlin (`app/src/main/java/com/rmusic/player/engine`), activo siempre y sin nada que instalar:
 
-Reproductor Android nativo para la musica almacenada en el dispositivo.
+- **Spotify Web** (`SpotifyWeb.kt`): sesión anónima del reproductor web (sin cuenta ni claves de desarrollador) para Inicio, búsqueda por categorías, álbumes, artistas, playlists y portadas. La sesión se guarda en el teléfono y se renueva sola.
+- **YouTube Music** (`YouTubeMusic.kt`): busca la grabación que coincide en título, artista y duración, la recuerda 30 días y obtiene el enlace de audio directo. Primero usa el cliente VISIONOS (Opus 251 o AAC 140) y, si falla, el formato 18 del cliente ANDROID. Ambos aceptan pedidos por rangos en cualquier punto del archivo; ANDROID_VR e IOS ya no se usan porque YouTube solo les sirve el primer MB.
+- **Descargas** (`MusicEngine.download` + `ExtensionDownloadWorker.kt`): bajan el audio por rangos, lo preparan con FFmpeg (etiquetas y portada) y lo publican en Música/RMusic mediante MediaStore. Calidades: Opus (mejor calidad) o AAC M4A (más compatible).
+- Las canciones guardadas con origen `spotify-web` o `rmusic-spotify-youtube` siguen funcionando: conservan su ID de Spotify.
+- Estas APIs no son oficiales y pueden cambiar; si Spotify o YouTube piden verificación, la función afectada deja de responder hasta actualizar el motor.
 
 ## Abrir en Android Studio
 
@@ -80,28 +81,19 @@ Reproductor Android nativo para la musica almacenada en el dispositivo.
 
 ## Búsqueda y descargas (solo Android)
 
-- Ajustes > Extensiones instala, actualiza, activa y elimina paquetes `.sflx` verificados con SHA-256. El motor Goja de SpotiFLAC 4.9.6 ejecuta el código de cada proveedor y valida sus requisitos.
-- Buscar permite elegir un proveedor instalado, su calidad de audio y sus ajustes. Los filtros de canciones se leen del manifiesto de cada extensión.
-- La extensión unificada ofrece metadatos de Spotify Web y audio de YouTube Music; los botones de descarga dependen de la capacidad declarada por el proveedor. Las letras siguen utilizando los mecanismos de búsqueda de RMusic.
-- Los servicios que requieren verificación abren su página desde «Verificar acceso». El motor valida el estado del enlace de retorno antes de intercambiar la sesión. Las credenciales se cifran con una clave protegida por Android Keystore y se excluyen de copias de seguridad.
-- Las descargas de extensiones usan una cola persistente de WorkManager, con cancelación y opción de conexión no medida. Se preparan y comprueban con FFmpeg antes de publicarse en Music/RMusic mediante MediaStore; los errores no se presentan como canciones terminadas.
-- Android 8 y 9 solicitan permiso de escritura. La biblioteca observa las canciones incorporadas y busca sus letras automáticamente.
-- El adaptador SoundCloud integrado anterior sigue disponible para recuperar sus descargas existentes.
-- La disponibilidad de audio, las regiones y los requisitos de acceso dependen de cada servicio. Instalar una extensión no garantiza que sus servidores estén disponibles.
+- Buscar ofrece Todo, Canciones, Álbumes, Artistas y Playlists; la pestaña inicial se elige en Ajustes > Descargas.
+- Las descargas usan una cola persistente de WorkManager, con cancelación, reintento y opción de solo Wi-Fi. Se comprueban con FFmpeg antes de publicarse en Music/RMusic; los errores no se presentan como canciones terminadas.
+- Android 8 y 9 solicitan permiso de escritura. La biblioteca observa las canciones incorporadas y busca sus letras automáticamente en LRCLIB.
 
-## Motor y validación Android
+## Validación Android
 
-El código original y su licencia están en `third_party/spotiflac-mobile`. `scripts/build_extension_backend.py` genera `app/libs/gobackend.aar` para ARM de 32 y 64 bits. Requiere Go >=1.26.6, NDK 29.0.14206865 y JDK.
-
-La prueba `ExtensionRuntimeTest` comprueba en Android la instalación, ejecución inicial, activación, desactivación y eliminación de los ocho paquetes incluidos, sus capacidades y la ejecución de FFmpeg. La opción `liveSearch=true` añade búsquedas de red y registra los resultados por proveedor; esos resultados dependen de servicios externos.
-
-Se ejecutaron compilación APK, análisis Android Lint y pruebas en un teléfono Android 16. No se han verificado descargas reales en todos los servicios ni se ha medido una tasa sostenida de 90 fps.
+`DownloadSearchTest` comprueba categorías, resultados mixtos y la coincidencia de grabaciones de YouTube. `EngineLiveTest` comprueba FFmpeg en el teléfono; con `-e live true` también prueba Inicio, búsqueda, álbum, enlace de audio y descarga contra la red real.
 
 ## Buscador de descargas por categorías
 
-- Barra redondeada con selector de proveedor, búsqueda desde el teclado y botón para limpiar.
-- Filtros Todo, Canciones, Álbumes, Artistas y Playlists según las capacidades del proveedor.
+- Barra redondeada con búsqueda desde el teclado y botón para limpiar.
+- Filtros Todo, Canciones, Álbumes, Artistas y Playlists.
 - Resultados agrupados, avatares circulares para artistas y tarjetas con los colores dinámicos de RMusic.
 - Orden por relevancia, nombre A–Z o nombre Z–A.
-- Navegación a álbumes y artistas, con retorno a los resultados; las canciones conservan la acción de descarga cuando el proveedor la ofrece.
+- Navegación a álbumes y artistas, con retorno a los resultados; las canciones conservan la acción de descarga.
 - Validación: APK y Android Lint correctos; tres pruebas en teléfono, incluida búsqueda mixta y apertura de álbum real con Spotify Web. Revisión visual con la consulta Junior H.

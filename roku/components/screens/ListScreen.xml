@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pantalla de lista reutilizable: "favorites" (Favoritos, guardados en el registro de la tele) y
+  "queue" (Cola de reproducción). El botón * abre las opciones del elemento.
+-->
+<component name="ListScreen" extends="Group">
+    <interface>
+        <field id="action" type="assocarray" alwaysNotify="true" />
+        <field id="focusIn" type="boolean" alwaysNotify="true" onChange="onFocusIn" />
+        <field id="mode" type="string" onChange="reload" />
+        <field id="refresh" type="boolean" alwaysNotify="true" onChange="reload" />
+        <field id="queueState" type="assocarray" onChange="onQueue" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/common/Ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/ListScreen.brs" />
+    <children>
+        <Label id="heading" translation="[340,58]" width="1000" color="0xFFFFFFFF">
+            <Font role="font" uri="font:BoldSystemFontFile" size="64" />
+        </Label>
+        <Label id="info" translation="[340,140]" width="1480" color="0xB4AEC4FF">
+            <Font role="font" uri="font:SystemFontFile" size="28" />
+        </Label>
+        <ButtonRow id="buttons" translation="[340,196]" height="68" spacing="14" />
+        <MarkupList id="list" translation="[340,290]" itemComponentName="ListRow" itemSize="[1480,100]" itemSpacing="[0,8]"
+            numRows="7" drawFocusFeedback="false" vertFocusAnimationStyle="floatingFocus"
+            sectionDividerTextColor="0x19D9FFFF" sectionDividerSpacing="14" sectionDividerHeight="54">
+            <Font role="sectionDividerFont" uri="font:BoldSystemFontFile" size="30" />
+        </MarkupList>
+        <Label id="empty" translation="[340,420]" width="1480" horizAlign="center" color="0xB4AEC4FF" wrap="true" visible="false">
+            <Font role="font" uri="font:SystemFontFile" size="32" />
+        </Label>
+    </children>
+</component>

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Animación de entrada (unos 6 s, como IntroSplash.kt pero más larga para la tele): aparece el
+  brillo violeta, el anillo de progreso se dibuja girando, la "R" llega con rebote, el halo
+  palpita, sube el nombre, aparece el lema y unas barras de ecualizador bailan; al final todo se
+  abre y se desvanece. Mientras tanto el motor abre la sesión de Spotify y el visitorData de YouTube.
+-->
+<component name="Splash" extends="Group">
+    <interface>
+        <field id="ready" type="boolean" value="false" onChange="tryFinish" />
+        <field id="done" type="boolean" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/Splash.brs" />
+    <children>
+        <Rectangle id="root" width="1920" height="1080" color="0x000000FF">
+            <Poster id="bg" width="1920" height="1080" uri="pkg:/images/bg.jpg" opacity="0" />
+            <Poster id="glow" translation="[560,30]" width="800" height="800" uri="pkg:/images/glow.png" blendColor="0xFF2BD6FF" opacity="0" scaleRotateCenter="[400,400]" />
+            <Poster id="glow2" translation="[660,130]" width="600" height="600" uri="pkg:/images/glow.png" blendColor="0x19D9FFFF" opacity="0" scaleRotateCenter="[300,300]" />
+            <Poster id="ring" translation="[750,220]" width="420" height="420" uri="pkg:/images/logo_ring.png" opacity="0" scaleRotateCenter="[210,210]" />
+            <Poster id="letter" translation="[750,220]" width="420" height="420" uri="pkg:/images/logo_letter.png" opacity="0" scaleRotateCenter="[210,210]" />
+            <Label id="name" translation="[0,690]" width="1920" horizAlign="center" color="0xFFFFFFFF" text="RMusic" opacity="0">
+                <Font role="font" uri="font:BoldSystemFontFile" size="92" />
+            </Label>
+            <Label id="tagline" translation="[0,800]" width="1920" horizAlign="center" color="0xC8C2D6FF" text="Tu música, en grande" opacity="0">
+                <Font role="font" uri="font:SystemFontFile" size="34" />
+            </Label>
+            <!-- Ecualizador: 7 barras con los colores del icono. -->
+            <Group id="eq" translation="[903,868]" opacity="0">
+                <Rectangle id="b0" translation="[0,0]" width="10" height="56" color="0x19D9FFFF" scaleRotateCenter="[5,56]" />
+                <Rectangle id="b1" translation="[17,0]" width="10" height="56" color="0x4FB8E6FF" scaleRotateCenter="[5,56]" />
+                <Rectangle id="b2" translation="[34,0]" width="10" height="56" color="0x9C8CB0FF" scaleRotateCenter="[5,56]" />
+                <Rectangle id="b3" translation="[51,0]" width="10" height="56" color="0xFF5A3CFF" scaleRotateCenter="[5,56]" />
+                <Rectangle id="b4" translation="[68,0]" width="10" height="56" color="0xFF4A7AFFFF" scaleRotateCenter="[5,56]" />
+                <Rectangle id="b5" translation="[85,0]" width="10" height="56" color="0xFF38A8FF" scaleRotateCenter="[5,56]" />
+                <Rectangle id="b6" translation="[102,0]" width="10" height="56" color="0xFF2BD6FF" scaleRotateCenter="[5,56]" />
+            </Group>
+        </Rectangle>
+
+        <!-- Línea de tiempo principal: 5,2 s (luego 0,8 s de salida). -->
+        <Animation id="intro" duration="5.2" easeFunction="linear">
+            <FloatFieldInterpolator key="[0,0.19,1]" keyValue="[0,1,1]" fieldToInterp="bg.opacity" />
+            <FloatFieldInterpolator key="[0,0.04,0.15,1]" keyValue="[0,0,1,1]" fieldToInterp="ring.opacity" />
+            <FloatFieldInterpolator key="[0,0.04,0.3,0.35,1]" keyValue="[-6.28,-6.28,-0.35,0,0]" fieldToInterp="ring.rotation" />
+            <Vector2DFieldInterpolator key="[0,0.04,0.3,0.35,1]" keyValue="[[0.4,0.4],[0.4,0.4],[1.05,1.05],[1,1],[1,1]]" fieldToInterp="ring.scale" />
+            <FloatFieldInterpolator key="[0,0.27,0.31,1]" keyValue="[0,0,1,1]" fieldToInterp="letter.opacity" />
+            <Vector2DFieldInterpolator key="[0,0.27,0.35,0.41,0.46,0.5,1]" keyValue="[[0.3,0.3],[0.3,0.3],[1.18,1.18],[0.94,0.94],[1.03,1.03],[1,1],[1,1]]" fieldToInterp="letter.scale" />
+            <FloatFieldInterpolator key="[0,0.27,0.38,0.5,0.62,0.77,0.9,1]" keyValue="[0,0,0.5,0.18,0.42,0.15,0.35,0.22]" fieldToInterp="glow.opacity" />
+            <Vector2DFieldInterpolator key="[0,0.27,0.38,0.5,0.62,0.77,0.9,1]" keyValue="[[0.5,0.5],[0.5,0.5],[1.1,1.1],[0.95,0.95],[1.12,1.12],[0.98,0.98],[1.08,1.08],[1,1]]" fieldToInterp="glow.scale" />
+            <FloatFieldInterpolator key="[0,0.33,0.45,0.58,0.7,0.84,1]" keyValue="[0,0,0.35,0.12,0.3,0.1,0.25]" fieldToInterp="glow2.opacity" />
+            <FloatFieldInterpolator key="[0,0.5,0.62,1]" keyValue="[0,0,1,1]" fieldToInterp="name.opacity" />
+            <Vector2DFieldInterpolator key="[0,0.5,0.62,1]" keyValue="[[0,750],[0,750],[0,690],[0,690]]" fieldToInterp="name.translation" />
+            <FloatFieldInterpolator key="[0,0.62,0.73,1]" keyValue="[0,0,1,1]" fieldToInterp="tagline.opacity" />
+            <FloatFieldInterpolator key="[0,0.69,0.77,1]" keyValue="[0,0,1,1]" fieldToInterp="eq.opacity" />
+        </Animation>
+        <!-- Barras del ecualizador (en bucle mientras dura la entrada). -->
+        <Animation id="eqAnim" duration="1.2" repeat="true" easeFunction="linear">
+            <Vector2DFieldInterpolator key="[0,0.25,0.5,0.75,1]" keyValue="[[1,0.3],[1,1],[1,0.5],[1,0.8],[1,0.3]]" fieldToInterp="b0.scale" />
+            <Vector2DFieldInterpolator key="[0,0.25,0.5,0.75,1]" keyValue="[[1,0.8],[1,0.4],[1,1],[1,0.35],[1,0.8]]" fieldToInterp="b1.scale" />
+            <Vector2DFieldInterpolator key="[0,0.25,0.5,0.75,1]" keyValue="[[1,0.5],[1,0.9],[1,0.3],[1,1],[1,0.5]]" fieldToInterp="b2.scale" />
+            <Vector2DFieldInterpolator key="[0,0.25,0.5,0.75,1]" keyValue="[[1,1],[1,0.35],[1,0.75],[1,0.45],[1,1]]" fieldToInterp="b3.scale" />
+            <Vector2DFieldInterpolator key="[0,0.25,0.5,0.75,1]" keyValue="[[1,0.45],[1,0.85],[1,0.4],[1,0.95],[1,0.45]]" fieldToInterp="b4.scale" />
+            <Vector2DFieldInterpolator key="[0,0.25,0.5,0.75,1]" keyValue="[[1,0.7],[1,0.3],[1,0.95],[1,0.5],[1,0.7]]" fieldToInterp="b5.scale" />
+            <Vector2DFieldInterpolator key="[0,0.25,0.5,0.75,1]" keyValue="[[1,0.35],[1,0.75],[1,0.55],[1,1],[1,0.35]]" fieldToInterp="b6.scale" />
+        </Animation>
+        <ParallelAnimation id="outro">
+            <Animation duration="0.8" easeFunction="inOutCubic">
+                <FloatFieldInterpolator key="[0,1]" keyValue="[1,0]" fieldToInterp="root.opacity" />
+                <Vector2DFieldInterpolator key="[0,1]" keyValue="[[1,1],[1.6,1.6]]" fieldToInterp="ring.scale" />
+                <Vector2DFieldInterpolator key="[0,1]" keyValue="[[1,1],[1.6,1.6]]" fieldToInterp="letter.scale" />
+                <Vector2DFieldInterpolator key="[0,1]" keyValue="[[1,1],[1.8,1.8]]" fieldToInterp="glow.scale" />
+            </Animation>
+        </ParallelAnimation>
+        <Timer id="minimum" duration="5.2" repeat="false" />
+        <Timer id="maximum" duration="9" repeat="false" />
+    </children>
+</component>

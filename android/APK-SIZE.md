@@ -1,8 +1,8 @@
 # APK Android
 
 La configuración actual genera un APK con `arm64-v8a` y `armeabi-v7a`.
-Las dos bibliotecas del motor aumentan el tamaño frente a la medida ARM64
-histórica que aparece más abajo.
+El motor de música ya no lleva bibliotecas nativas propias; solo FFmpegKit
+aporta código nativo para ambas arquitecturas.
 
 Las bibliotecas nativas se comprimen dentro del APK. Android las extrae al
 instalar: el tamaño del archivo APK y el almacenamiento ocupado en el teléfono
@@ -19,7 +19,5 @@ de 60–70 MB. Ubicación: `app/build/outputs/apk/release/RMusic-arm64.apk`.
 La copia instalable está firmada con la clave local de desarrollo; para una
 publicación oficial, generar la versión con la clave de distribución propia.
 La compilación release y la verificación de firma terminaron correctamente.
-Esta copia incluye el Inicio basado en extensiones y la reproducción de enlaces directos.
 Incluye peticiones por bloques y cambio de fuente ante rechazos del servidor de audio.
 No se instaló ni se probaron funciones en el teléfono.
-No se retiraron las extensiones, el motor de descargas ni el procesamiento de audio.

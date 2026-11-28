@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Servidor local de manifiestos DASH (127.0.0.1) y limpieza de tmp:/. -->
+<component name="LocalServer" extends="Task">
+    <interface>
+        <field id="port" type="integer" value="0" />
+        <field id="cleanup" type="array" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/tasks/LocalServer.brs" />
+</component>

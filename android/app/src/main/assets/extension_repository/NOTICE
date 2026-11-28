@@ -1,9 +1,0 @@
-RMusic Spotify Web + YouTube Music integration, 0.2.0
-Includes spotify-web 1.10.2 and ytmusic-spotiflac 2.4.1 from
-https://github.com/spotiflacapp/SpotiFLAC-Extension
-Copyright 2026 zarzet. Apache License 2.0; see vendor/LICENSE.
-
-RMusic modifications: isolated provider registration, unified Spotify catalog
-identity, title/artist/duration matching, direct-only YouTube entry point,
-no developer credentials or external converter permissions.
-The original provider files in vendor/ are unmodified.

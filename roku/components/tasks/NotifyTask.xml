@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Envía los avisos de estado al celular (POST JSON) sin bloquear la interfaz. -->
+<component name="NotifyTask" extends="Task">
+    <interface>
+        <field id="post" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/tasks/NotifyTask.brs" />
+</component>

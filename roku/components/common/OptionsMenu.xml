@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Menú emergente de opciones (botón * del control o confirmaciones). -->
+<component name="OptionsMenu" extends="Group">
+    <interface>
+        <field id="title" type="string" onChange="onTitle" />
+        <field id="options" type="array" onChange="onOptions" />
+        <field id="context" type="assocarray" />
+        <field id="chosen" type="assocarray" alwaysNotify="true" />
+        <field id="closed" type="boolean" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/common/OptionsMenu.brs" />
+    <children>
+        <Rectangle id="dim" width="1920" height="1080" color="0x000000C0" />
+        <Poster id="panel" uri="pkg:/images/panel.9.png" blendColor="0x1B1729FF" width="760" translation="[580,0]" />
+        <Label id="titleLabel" width="660" translation="[630,0]" color="0xFFFFFFFF" wrap="true" maxLines="2">
+            <Font role="font" uri="font:BoldSystemFontFile" size="34" />
+        </Label>
+        <LabelList id="list" translation="[620,0]" itemSize="[680,72]" color="0xFFFFFFFF" focusedColor="0x07060CFF"
+            focusBitmapUri="pkg:/images/pill.9.png" focusFootprintBitmapUri="pkg:/images/transparent.9.png" vertFocusAnimationStyle="floatingFocus">
+            <Font role="font" uri="font:SystemFontFile" size="30" />
+            <Font role="focusedFont" uri="font:BoldSystemFontFile" size="30" />
+        </LabelList>
+    </children>
+</component>

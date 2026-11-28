@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_now_playing_label">RMusic · Reproduciendo</string>
+    <string name="widget_now_playing_description">La canción que suena, con anterior, pausa y siguiente</string>
+    <string name="widget_cover_label">RMusic · Portada</string>
+    <string name="widget_cover_description">La portada de la canción con un botón para reproducir</string>
+    <string name="widget_lyrics_label">RMusic · Letra</string>
+    <string name="widget_lyrics_description">La letra de la canción, línea por línea al ritmo de la música</string>
+</resources>

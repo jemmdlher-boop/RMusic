@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ecualizador animado de los widgets: cuatro barras que suben y bajan a ritmos distintos.
+  Se usa como dibujo indeterminado de un ProgressBar, que el sistema anima solo en la pantalla principal.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="20dp" android:height="16dp" android:viewportWidth="20" android:viewportHeight="16">
+            <group android:name="bar1" android:pivotY="16" android:scaleY="0.4">
+                <path android:fillColor="#FF19D9FF" android:pathData="M0.5,16 L0.5,1.5 Q0.5,0 2,0 L2.5,0 Q4,0 4,1.5 L4,16 Z" />
+            </group>
+            <group android:name="bar2" android:pivotY="16" android:scaleY="0.8">
+                <path android:fillColor="#FF8F7BFF" android:pathData="M5.8,16 L5.8,1.5 Q5.8,0 7.3,0 L7.8,0 Q9.3,0 9.3,1.5 L9.3,16 Z" />
+            </group>
+            <group android:name="bar3" android:pivotY="16" android:scaleY="0.55">
+                <path android:fillColor="#FFFF2BD6" android:pathData="M11.1,16 L11.1,1.5 Q11.1,0 12.6,0 L13.1,0 Q14.6,0 14.6,1.5 L14.6,16 Z" />
+            </group>
+            <group android:name="bar4" android:pivotY="16" android:scaleY="0.7">
+                <path android:fillColor="#FFFF5A3C" android:pathData="M16.4,16 L16.4,1.5 Q16.4,0 17.9,0 L18.4,0 Q19.9,0 19.9,1.5 L19.9,16 Z" />
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="bar1">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="scaleY" android:valueFrom="0.25" android:valueTo="1"
+                android:duration="420" android:repeatCount="infinite" android:repeatMode="reverse"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="bar2">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="scaleY" android:valueFrom="1" android:valueTo="0.3"
+                android:duration="560" android:repeatCount="infinite" android:repeatMode="reverse"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="bar3">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="scaleY" android:valueFrom="0.35" android:valueTo="0.95"
+                android:duration="360" android:repeatCount="infinite" android:repeatMode="reverse"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="bar4">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="scaleY" android:valueFrom="0.9" android:valueTo="0.2"
+                android:duration="480" android:repeatCount="infinite" android:repeatMode="reverse"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+</animated-vector>

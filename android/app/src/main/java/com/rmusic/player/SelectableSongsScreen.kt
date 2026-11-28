@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,30 +28,29 @@ internal fun SelectableSongsScreen(state: LibraryState, vm: LibraryViewModel, de
     LaunchedEffect(state.songs) { selected = selected.intersect(state.songs.map { it.id }.toSet()) }
     fun toggle(song: Song) { selected = if (song.id in selected) selected - song.id else selected + song.id }
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (selected.isEmpty()) "Canciones" else "${selected.size} seleccionadas",
-                Modifier.weight(1f), fontSize = if (selected.isEmpty()) 34.sp else 22.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RMusicSearchBar(query, { query = it }, "Buscar en tu música", Modifier.weight(1f))
             if (selected.isNotEmpty()) {
                 IconButton({ selected = emptySet() }) { Icon(Icons.Default.Close, "Cancelar selección") }
                 IconButton({ confirmation = state.songs.filter { it.id in selected } }) { Icon(Icons.Default.Delete, "Eliminar seleccionadas") }
             } else Box {
-                IconButton({ sortMenu = true }) { Icon(Icons.Default.Sort, "Ordenar") }
+                IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Ordenar") }
                 DropdownMenu(sortMenu, { sortMenu = false }, shape = RoundedCornerShape(22.dp)) {
-                    com.rmusic.player.data.SortMode.entries.filter { it.name in setOf("MANUAL", "TITLE", "ALBUM", "RECENT") }.forEach { mode ->
-                        DropdownMenuItem(text = { Text(mode.label) }, onClick = { vm.setSort(mode); sortMenu = false })
+                    com.rmusic.player.data.SortMode.entries.forEach { mode ->
+                        DropdownMenuItem(text = { Text(mode.label) }, leadingIcon = { if (state.sort == mode) Icon(Icons.Default.Check, null) },
+                            onClick = { vm.setSort(mode); sortMenu = false })
                     }
                 }
             }
         }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-            placeholder = { Text("Buscar canción") }, leadingIcon = { Icon(Icons.Default.Search, null) },
-            shape = RoundedCornerShape(28.dp))
-        if (selected.isNotEmpty()) TextButton({ selected = selected + songs.map { it.id } }) { Text("Seleccionar todas las visibles") }
-        else Text("Títulos", Modifier.padding(vertical = 14.dp), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        if (selected.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${selected.size} seleccionadas", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            TextButton({ selected = selected + songs.map { it.id } }) { Text("Seleccionar visibles") }
+        }
         if (state.sort == com.rmusic.player.data.SortMode.MANUAL && query.isNotBlank() && selected.isEmpty())
             Text("Borra la búsqueda para cambiar el orden manual.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
                 SongRow(song, state, vm, songs,
                     selected = if (selected.isEmpty()) null else song.id in selected,

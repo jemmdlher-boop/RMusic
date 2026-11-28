@@ -182,6 +182,144 @@ class OnlineTrackCacheTest {
         assertArrayEquals(bytes, session.completeFile().readBytes())
     }
 
+    @Test fun seekPastTheSavedBytesRequestsTheBlockAtTheNewPosition() {
+        // 6 MB over ten minutes: the 75 s read-ahead stops the prefix near 1 MB, far from the seek.
+        val bytes = ByteArray(6 * 1024 * 1024 + 321) { (it * 13 % 251).toByte() }
+        val session = OnlineTrackCache.Session(File(directory, "seek.audio"), durationMs = 600_000L)
+        val blockStream = stream.copy(chunkSize = OnlineTrackCache.BLOCK_BYTES)
+        val opens = CopyOnWriteArrayList<DataSpec>()
+        val transfer = Executors.newSingleThreadExecutor()
+        val start = Any()
+        val seek = Any()
+        val seekTo = 4_000_000L
+        try {
+            val done = transfer.submit {
+                OnlineTrackCache.download(session, { blockStream }, { RangedSource(bytes, opens) }, { error("sin bloques") })
+            }
+            session.awaitPlaybackBufferAndAcquireReader(start, 0L)
+            // Let the prefix reach its read-ahead pause before moving forward.
+            val deadline = System.currentTimeMillis() + 10_000L
+            while (!session.lock.withLock { session.pausedForReadAhead } && System.currentTimeMillis() < deadline) Thread.sleep(20L)
+            assertTrue(session.lock.withLock { session.pausedForReadAhead })
+            session.releaseReader(start)
+
+            val file = session.awaitPlaybackBufferAndAcquireReader(seek, seekTo)
+            assertTrue("el prefijo no debe llegar hasta la posición adelantada", session.lock.withLock { session.written } < seekTo)
+            assertTrue(opens.any { it.position == seekTo })
+            val available = session.lock.withLock { session.availableFromLocked(seekTo) }
+            assertTrue(available > 0L)
+            val saved = ByteArray(minOf(available, 64 * 1024L).toInt())
+            java.io.RandomAccessFile(file, "r").use { it.seek(seekTo); it.readFully(saved) }
+            assertArrayEquals(bytes.copyOfRange(seekTo.toInt(), seekTo.toInt() + saved.size), saved)
+
+            // Without a reader the rest of the song, the gap before the seek included, is saved.
+            session.releaseReader(seek)
+            done.get(30, TimeUnit.SECONDS)
+            assertNull(session.error)
+            assertTrue(session.finished)
+            assertEquals(bytes.size.toLong(), session.written)
+            assertArrayEquals(bytes, session.completeFile().readBytes())
+        } finally {
+            transfer.shutdownNow()
+        }
+    }
+
+    @Test fun linkThatServesOneRequestIsRenewedWithTheSameFormat() {
+        // Googlevideo behaviour seen on the phone: each link answers its first range and then 403.
+        val bytes = ByteArray(3 * 1024 * 1024 + 77) { (it * 11 % 251).toByte() }
+        val session = OnlineTrackCache.Session(File(directory, "renew.audio"))
+        val renewals = AtomicInteger()
+        val otherFormat = AtomicInteger()
+        val used = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val opens = CopyOnWriteArrayList<DataSpec>()
+        fun link(n: Int): OnlineStream = OnlineStream("https://example.invalid/audio?link=$n", emptyMap(), OnlineTrackCache.BLOCK_BYTES,
+            refresh = { otherFormat.incrementAndGet(); error("no debe cambiar de formato") },
+            renew = { link(renewals.incrementAndGet()) })
+
+        OnlineTrackCache.download(session, { link(0) }, {
+            object : DataSource {
+                val inner = RangedSource(bytes, opens)
+                lateinit var spec: DataSpec
+                override fun addTransferListener(listener: TransferListener) = Unit
+                override fun getUri(): Uri? = null
+                override fun getResponseHeaders() = inner.responseHeaders
+                override fun open(dataSpec: DataSpec): Long {
+                    spec = dataSpec
+                    if (!used.add(dataSpec.uri.toString())) throw HttpDataSource.InvalidResponseCodeException(
+                        403, "Forbidden", null, emptyMap(), dataSpec, ByteArray(0))
+                    return inner.open(dataSpec)
+                }
+                override fun read(buffer: ByteArray, offset: Int, length: Int) = inner.read(buffer, offset, length)
+                override fun close() = Unit
+            }
+        }, { error("sin bloques") })
+
+        assertNull(session.error)
+        assertTrue(session.finished)
+        assertEquals(0, otherFormat.get())
+        assertTrue(renewals.get() >= 3)
+        assertArrayEquals(bytes, session.completeFile().readBytes())
+    }
+
+    @Test fun seekDoesNotWaitForTheBlockInFlight() {
+        // A slow link: one megabyte takes about three seconds, so waiting for it would be heard.
+        val bytes = ByteArray(6 * 1024 * 1024) { (it * 7 % 251).toByte() }
+        val session = OnlineTrackCache.Session(File(directory, "abort.audio"), durationMs = 600_000L)
+        val blockStream = stream.copy(chunkSize = OnlineTrackCache.BLOCK_BYTES)
+        val opens = CopyOnWriteArrayList<DataSpec>()
+        val transfer = Executors.newSingleThreadExecutor()
+        val start = Any()
+        val seek = Any()
+        val seekTo = 4_500_000L
+        try {
+            transfer.submit {
+                OnlineTrackCache.download(session, { blockStream }, { RangedSource(bytes, opens, delayMs = 50L) }, { error("sin bloques") })
+            }
+            session.awaitPlaybackBufferAndAcquireReader(start, 0L)
+            // Wait until the first one-megabyte block is on its way.
+            val deadline = System.currentTimeMillis() + 10_000L
+            while (session.lock.withLock { session.written } <= OnlineTrackCache.FIRST_BLOCK_BYTES + 32 * 1024 &&
+                System.currentTimeMillis() < deadline) Thread.sleep(10L)
+            session.releaseReader(start)
+            val before = System.currentTimeMillis()
+            session.awaitPlaybackBufferAndAcquireReader(seek, seekTo)
+            val waited = System.currentTimeMillis() - before
+            assertTrue("el adelanto esperó $waited ms", waited < 1_500L)
+            assertTrue(opens.any { it.position == seekTo })
+            assertTrue(session.lock.withLock { session.written } < OnlineTrackCache.FIRST_BLOCK_BYTES + OnlineTrackCache.BLOCK_BYTES)
+            session.releaseReader(seek)
+        } finally {
+            session.lock.withLock { session.cancelled = true; session.changed.signalAll() }
+            transfer.shutdownNow()
+        }
+    }
+
+    /** Serves `Range` requests with `Content-Range` answers, like the block transfer expects. */
+    private class RangedSource(private val bytes: ByteArray, private val opens: MutableList<DataSpec>, private val delayMs: Long = 0L) : DataSource {
+        private var position = 0
+        private var end = 0
+        private var headers: Map<String, List<String>> = emptyMap()
+        override fun addTransferListener(listener: TransferListener) = Unit
+        override fun getUri(): Uri? = null
+        override fun getResponseHeaders(): Map<String, List<String>> = headers
+        override fun open(dataSpec: DataSpec): Long {
+            opens.add(dataSpec)
+            position = dataSpec.position.toInt()
+            end = minOf(bytes.size.toLong(), dataSpec.position + dataSpec.length).toInt()
+            headers = mapOf("Content-Range" to listOf("bytes $position-${end - 1}/${bytes.size}"))
+            return (end - position).toLong()
+        }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (position >= end) return C.RESULT_END_OF_INPUT
+            if (delayMs > 0L) Thread.sleep(delayMs)
+            val count = minOf(length, end - position, if (delayMs > 0L) 16 * 1024 else Int.MAX_VALUE)
+            bytes.copyInto(buffer, offset, position, position + count)
+            position += count
+            return count
+        }
+        override fun close() = Unit
+    }
+
     @Test fun adaptiveReserveGrowsWhenTheDownloadRateIsNearTheAudioRate() {
         // 1 MB in 100 seconds is roughly 10 KB/s of audio. A transfer clearly
         // faster than that can start with a compact reserve; a weak transfer

@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Widget "Letra" (4×2): la portada difuminada de fondo, la canción arriba con el ecualizador, y la
+  línea que suena en grande entre la anterior y la siguiente. La línea nueva entra desde abajo.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/widget_backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ProgressBar
+                android:id="@+id/widget_equalizer"
+                android:layout_width="14dp"
+                android:layout_height="11dp"
+                android:layout_marginEnd="7dp"
+                android:indeterminate="true"
+                android:indeterminateDrawable="@drawable/widget_equalizer"
+                android:indeterminateOnly="true"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_song"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:singleLine="true"
+                android:text="RMusic · Letra"
+                android:textColor="#FF7FE6FF"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_lyric_previous"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#66FFFFFF"
+            android:textSize="14sp" />
+
+        <ViewFlipper
+            android:id="@+id/widget_lyric_flipper"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:inAnimation="@anim/widget_lyric_in"
+            android:outAnimation="@anim/widget_lyric_out">
+
+            <TextView
+                android:id="@+id/widget_lyric_a"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:gravity="center_vertical"
+                android:maxLines="3"
+                android:text="La letra aparecerá aquí"
+                android:textColor="#FFFFFFFF"
+                android:textSize="21sp" />
+
+            <TextView
+                android:id="@+id/widget_lyric_b"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:gravity="center_vertical"
+                android:maxLines="3"
+                android:textColor="#FFFFFFFF"
+                android:textSize="21sp" />
+        </ViewFlipper>
+
+        <TextView
+            android:id="@+id/widget_lyric_next"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#99FFFFFF"
+            android:textSize="15sp" />
+    </LinearLayout>
+</FrameLayout>

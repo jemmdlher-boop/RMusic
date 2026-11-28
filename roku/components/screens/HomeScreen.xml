@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Inicio: escaparate grande con el elemento enfocado (portada, fondo desenfocado de su portada,
+  tipo, título y artista) y, debajo, las secciones de Spotify (portadas de 300 px) y tus recientes.
+-->
+<component name="HomeScreen" extends="Group">
+    <interface>
+        <field id="action" type="assocarray" alwaysNotify="true" />
+        <field id="focusIn" type="boolean" alwaysNotify="true" onChange="onFocusIn" />
+        <field id="reload" type="boolean" alwaysNotify="true" onChange="load" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/common/Ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/HomeScreen.brs" />
+    <children>
+        <!-- Escaparate -->
+        <Group id="hero">
+            <Poster id="heroBack" translation="[302,0]" width="1818" height="760" loadWidth="24" loadHeight="24" loadDisplayMode="scaleToZoom" opacity="0" />
+            <Rectangle id="heroTint" translation="[302,0]" width="1818" height="760" color="0x22123AFF" opacity="0" />
+            <Poster translation="[302,0]" width="1818" height="760" uri="pkg:/images/hero_fade.png" />
+            <Poster id="heroShadow" translation="[316,96]" width="420" height="420" uri="pkg:/images/shadow.png" opacity="0" />
+            <Poster id="heroCover" translation="[340,120]" width="360" height="360" loadWidth="640" loadHeight="640" loadDisplayMode="scaleToZoom" opacity="0"
+                failedBitmapUri="pkg:/images/cover_placeholder.jpg" />
+            <Label id="greeting" translation="[340,48]" width="1200" color="0x19D9FFFF">
+                <Font role="font" uri="font:BoldSystemFontFile" size="30" />
+            </Label>
+            <Group id="heroText" translation="[760,150]" opacity="0">
+                <Label id="heroKind" width="1000" color="0x19D9FFFF">
+                    <Font role="font" uri="font:BoldSystemFontFile" size="26" />
+                </Label>
+                <Label id="heroTitle" translation="[0,40]" width="820" color="0xFFFFFFFF" wrap="true" maxLines="2" lineSpacing="0">
+                    <Font role="font" uri="font:BoldSystemFontFile" size="68" />
+                </Label>
+                <Label id="heroSub" translation="[0,130]" width="820" color="0xDAD5E6FF" wrap="false">
+                    <Font role="font" uri="font:SystemFontFile" size="34" />
+                </Label>
+                <Group id="heroButton" translation="[0,200]">
+                    <Poster id="heroPill" width="250" height="64" uri="pkg:/images/pill.9.png" blendColor="0xFFFFFFFF" />
+                    <Poster translation="[26,14]" width="36" height="36" uri="pkg:/images/ic_play.png" blendColor="0x07060CFF" />
+                    <Label id="heroAction" translation="[74,0]" width="170" height="64" vertAlign="center" color="0x07060CFF">
+                        <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+                    </Label>
+                </Group>
+                <Label id="heroHint" translation="[0,282]" width="1000" color="0x8F88A3FF" text="OK para elegir   ·   * para más opciones">
+                    <Font role="font" uri="font:SystemFontFile" size="24" />
+                </Label>
+            </Group>
+            <Animation id="heroIn" duration="0.45" easeFunction="outCubic">
+                <FloatFieldInterpolator key="[0,1]" keyValue="[0,1]" fieldToInterp="heroText.opacity" />
+                <Vector2DFieldInterpolator key="[0,1]" keyValue="[[790,150],[760,150]]" fieldToInterp="heroText.translation" />
+                <FloatFieldInterpolator key="[0,1]" keyValue="[0,1]" fieldToInterp="heroCover.opacity" />
+                <FloatFieldInterpolator key="[0,1]" keyValue="[0,1]" fieldToInterp="heroShadow.opacity" />
+                <FloatFieldInterpolator key="[0,1]" keyValue="[0,0.6]" fieldToInterp="heroBack.opacity" />
+            </Animation>
+        </Group>
+
+        <RowList id="rows" translation="[340,560]" itemComponentName="HomeItem" numRows="2" itemSize="[1740,420]"
+            rowItemSize="[[240,330]]" rowItemSpacing="[[34,0]]" itemSpacing="[0,0]" showRowLabel="[true]"
+            rowLabelOffset="[[0,16]]" rowLabelColor="0xFFFFFFFF" drawFocusFeedback="false"
+            rowFocusAnimationStyle="floatingFocus" vertFocusAnimationStyle="fixedFocus" focusXOffset="[0]">
+            <Font role="rowLabelFont" uri="font:BoldSystemFontFile" size="32" />
+        </RowList>
+        <Timer id="heroTimer" duration="0.25" repeat="false" />
+        <Poster id="spinner" translation="[1080,480]" width="96" height="96" uri="pkg:/images/spinner.png" />
+        <Animation id="spin" duration="1" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator key="[0,1]" keyValue="[0,-6.2832]" fieldToInterp="spinner.rotation" />
+        </Animation>
+        <Label id="notice" translation="[340,460]" width="1480" horizAlign="center" color="0xB4AEC4FF" wrap="true" visible="false">
+            <Font role="font" uri="font:SystemFontFile" size="32" />
+        </Label>
+    </children>
+</component>

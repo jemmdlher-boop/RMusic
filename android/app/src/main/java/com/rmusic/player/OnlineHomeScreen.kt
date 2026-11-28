@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,12 +39,7 @@ import org.json.JSONObject
     val selected by searchVm.selected.collectAsStateWithLifecycle()
     val sections by online.sections.collectAsStateWithLifecycle()
     val notice by online.notice.collectAsStateWithLifecycle()
-    var createPlaylist by remember { mutableStateOf(false) }
-    var playlistName by remember { mutableStateOf("") }
-    if (createPlaylist) AlertDialog(onDismissRequest = { createPlaylist = false }, title = { Text("Nueva playlist") },
-        text = { OutlinedTextField(playlistName, { playlistName = it }, singleLine = true, label = { Text("Nombre") }) },
-        confirmButton = { TextButton({ library.createPlaylist(playlistName.trim()); playlistName = ""; createPlaylist = false }, enabled = playlistName.isNotBlank()) { Text("Crear") } },
-        dismissButton = { TextButton({ createPlaylist = false }) { Text("Cancelar") } })
+    val loading by online.loading.collectAsStateWithLifecycle()
     val recent = remember(state.songs, state.recent) { state.songs.sortedByDescending { state.recent[it.id] ?: 0 }.take(6) }
     val artist = recent.firstOrNull()?.artist.orEmpty()
     // A library refresh changes `artist` often. Recommendations are provider
@@ -67,33 +63,23 @@ import org.json.JSONObject
             else -> open(item)
         }
     }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(18.dp, 16.dp, 18.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(18.dp, 10.dp, 18.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("RMusic", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                    Text("Hecho para escuchar", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(greeting(), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    Text("Inicio", fontSize = 32.sp, fontWeight = FontWeight.Bold)
                 }
-                IconButton(settings) { Icon(Icons.Default.Settings, "Ajustes") }
+                SettingsButton(settings)
             }
         }
         item {
             HomeSearchField(searchModifier, search)
         }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Tus playlists", Modifier.weight(1f), fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                TextButton({ createPlaylist = true }) { Text("Crear playlist") }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(state.playlists, key = { it.id }) { playlist ->
-                    Surface(onClick = { openPlaylist(playlist) }, shape = RMusicStyle.card, color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(180.dp).height(96.dp)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.QueueMusic, null, tint = MaterialTheme.colorScheme.primary)
-                            Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+        if (loading && sections.isEmpty()) item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SkeletonBlock(Modifier.fillMaxWidth().height(180.dp))
+                repeat(3) { SkeletonBlock(Modifier.fillMaxWidth().height(RMusicStyle.rowHeight)) }
             }
         }
         if (providers.isEmpty()) item {
@@ -111,7 +97,7 @@ import org.json.JSONObject
         }
         sections.firstOrNull()?.items?.firstOrNull()?.let { featured ->
             item {
-                Surface(onClick = { activate(featured) }, shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Surface(onClick = { activate(featured) }, modifier = Modifier.staggeredEntrance(0).pressScale(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                     Row(Modifier.fillMaxWidth().height(180.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         AsyncImage(rememberArtworkRequest(DownloadArtwork.coverUrl(featured), 320), null, Modifier.size(132.dp).clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Crop)
                         Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -124,7 +110,7 @@ import org.json.JSONObject
             }
         }
         if (recent.isNotEmpty()) item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.staggeredEntrance(1), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Vuelve a tu música", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 recent.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -163,20 +149,26 @@ import org.json.JSONObject
     }
 }
 
+private fun greeting(): String = when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+    in 5..11 -> "Buenos días"
+    in 12..18 -> "Buenas tardes"
+    else -> "Buenas noches"
+}
+
 /** Keeps typing isolated from the recommendation feed and its artwork. */
 @Composable
 private fun HomeSearchField(modifier: Modifier = Modifier, search: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    OutlinedTextField(
+    RMusicSearchBar(
         value = query,
-        onValueChange = { query = it.take(200) },
-        modifier = Modifier.fillMaxWidth().then(modifier),
-        singleLine = true,
-        shape = RoundedCornerShape(32.dp),
-        placeholder = { Text("Buscar canción") },
-        leadingIcon = { Icon(Icons.Default.Search, null) },
-        trailingIcon = { IconButton({ search(query) }) { Icon(Icons.Default.ArrowForward, "Buscar música") } },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { search(query) })
+        onValueChange = { query = it },
+        placeholder = "Buscar canciones y más",
+        modifier = modifier,
+        onSearch = { search(query) },
+        trailing = {
+            IconButton({ search(query) }, Modifier.size(40.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Buscar música", Modifier.size(20.dp))
+            }
+        }
     )
 }

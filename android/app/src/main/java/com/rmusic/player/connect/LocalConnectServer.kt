@@ -1,10 +1,9 @@
 package com.rmusic.player.connect
 
+import com.rmusic.player.engine.MusicEngine
 import android.content.Context
 import com.rmusic.player.DownloadArtwork
 import com.rmusic.player.DownloadSearch
-import com.rmusic.player.ExtensionRuntime
-import gobackend.Gobackend
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -23,9 +22,9 @@ import kotlin.concurrent.thread
 
 /** RMusic Connect: catálogo, audio directo y estado compartido dentro de la Wi-Fi. */
 internal object LocalConnectServer {
-    private const val PORT = 8766
+    const val PORT = 8766
     private const val DISCOVERY_PORT = 8765
-    private const val PATH = "rmusic-connect"
+    const val PATH = "rmusic-connect"
     private val catalog = ConcurrentHashMap<String, JSONObject>()
     private val executor = Executors.newCachedThreadPool()
     @Volatile private var started = false
@@ -36,7 +35,7 @@ internal object LocalConnectServer {
     fun start(context: Context) {
         if (started) return
         synchronized(this) { if (started) return; started = true }
-        ExtensionRuntime.initialize(context.applicationContext)
+        MusicEngine.warmUp(context.applicationContext)
         thread(name = "RMusicConnectHttp", isDaemon = true) { serve(context.applicationContext) }
         thread(name = "RMusicConnectDiscovery", isDaemon = true) { discoverPeers() }
         thread(name = "RMusicConnectAdvertise", isDaemon = true) { advertise() }
@@ -98,12 +97,26 @@ internal object LocalConnectServer {
         val parts = first.split(' '); if (parts.size < 2) return
         val method = parts[0]; val rawTarget = parts[1]
         var length = 0
+        var range: String? = null
         while (true) {
             val line = reader.readLine() ?: return
             if (line.isEmpty()) break
             if (line.startsWith("Content-Length:", true)) length = line.substringAfter(':').trim().toIntOrNull() ?: 0
+            if (line.startsWith("Range:", true)) range = line.substringAfter(':').trim()
         }
-        val body = if (length > 0) CharArray(length).also { reader.read(it) }.concatToString() else ""
+        // Content-Length counts bytes: read until that many UTF-8 bytes arrived (names with accents
+        // take more bytes than characters, and one read may return only part of the body).
+        val body = buildString {
+            var bytes = 0
+            val buffer = CharArray(2048)
+            while (bytes < length) {
+                val count = reader.read(buffer)
+                if (count < 0) break
+                val chunk = String(buffer, 0, count)
+                append(chunk)
+                bytes += chunk.toByteArray(Charsets.UTF_8).size
+            }
+        }
         val target = java.net.URI(rawTarget)
         val route = target.path.split('/').filter { it.isNotBlank() }
         if (route.size < 3 || route[0] != PATH || route[1] != "api") return json(socket, 404, JSONObject().put("error", "Dirección incorrecta."))
@@ -121,6 +134,21 @@ internal object LocalConnectServer {
                 }
                 json(socket, 200, JSONObject().put("revision", revision).put("state", shared))
             }
+            // The RMusic channel on a Roku TV reads the queue sent to it, and the phone's own songs
+            // in it (audio and cover), only for the current cast session (see RokuCast, TvMedia).
+            "tv-queue" -> RokuCast.queueFor(query["session"].orEmpty())?.let { json(socket, 200, it) }
+                ?: json(socket, 404, JSONObject().put("error", "Sesión terminada"))
+            "media" -> RokuCast.fileFor(query["session"].orEmpty(), query["id"].orEmpty())
+                ?.let { TvMedia.serve(context, it, method, range, socket.getOutputStream()) }
+                ?: json(socket, 404, JSONObject().put("error", "Canción no disponible"))
+            "cover" -> RokuCast.fileFor(query["session"].orEmpty(), query["id"].orEmpty())
+                ?.let { TvMedia.serveCover(context, it, socket.getOutputStream()) }
+                ?: json(socket, 404, JSONObject().put("error", "Sin portada"))
+            // The RMusic channel on a Roku TV reports what it plays (see RokuCast).
+            "tv-state" -> {
+                runCatching { RokuCast.onReport(JSONObject(body.ifBlank { "{}" })) }
+                json(socket, 200, JSONObject().put("ok", true))
+            }
             "home" -> json(socket, 200, home(context))
             "search" -> json(socket, 200, search(context, query["q"].orEmpty()))
             "detail" -> json(socket, 200, JSONObject().put("items", JSONArray()))
@@ -129,10 +157,6 @@ internal object LocalConnectServer {
             else -> json(socket, 404, JSONObject().put("error", "Ruta no encontrada."))
         }
     }
-
-    private fun providers(context: Context) = ExtensionRuntime.installed(context)
-        .filter { it.optBoolean("enabled") && it.optBoolean("has_metadata_provider") && it.optString("status") != "error" }
-        .sortedBy { if (it.optString("id") == ExtensionRuntime.DEFAULT_PROVIDER) 0 else 1 }
 
     private fun remember(source: String, item: JSONObject): JSONObject? {
         val originalId = item.optString("id"); if (originalId.isBlank()) return null
@@ -145,31 +169,26 @@ internal object LocalConnectServer {
     }
 
     private fun home(context: Context): JSONObject {
-        for (provider in providers(context)) runCatching {
-            val source = provider.getString("id")
-            val feed = JSONObject(Gobackend.getExtensionHomeFeedJSONWithRequestID(source, UUID.randomUUID().toString()))
-            val sections = feed.optJSONArray("sections") ?: JSONArray()
+        runCatching {
+            val source = MusicEngine.SOURCE
+            val sections = MusicEngine.homeFeed(context).optJSONArray("sections") ?: JSONArray()
             val output = JSONArray()
             for (i in 0 until minOf(10, sections.length())) {
                 val section = sections.getJSONObject(i); val values = section.optJSONArray("items") ?: JSONArray(); val items = JSONArray()
                 for (j in 0 until minOf(20, values.length())) remember(source, values.getJSONObject(j))?.let { items.put(it) }
                 if (items.length() > 0) output.put(JSONObject().put("title", section.optString("title", "Descubre")).put("items", items))
             }
-            if (output.length() > 0) return JSONObject().put("sections", output)
+            return JSONObject().put("sections", output)
         }
         return JSONObject().put("sections", JSONArray())
     }
 
     private fun search(context: Context, query: String): JSONObject {
-        if (query.isBlank()) return JSONObject().put("items", JSONArray())
-        for (provider in providers(context)) runCatching {
-            val source = provider.getString("id")
-            val raw = Gobackend.customSearchWithExtensionJSONWithRequestID(source, query.take(160), "{\"limit\":60}", UUID.randomUUID().toString())
-            val values = DownloadSearch.items(JSONArray(raw)); val items = JSONArray()
-            values.forEach { value -> remember(source, value)?.let { items.put(it) } }
-            if (items.length() > 0) return JSONObject().put("items", items)
+        val items = JSONArray()
+        if (query.isNotBlank()) runCatching {
+            MusicEngine.search(context, query.take(160), null, 50).forEach { value -> remember(MusicEngine.SOURCE, value)?.let { items.put(it) } }
         }
-        return JSONObject().put("items", JSONArray())
+        return JSONObject().put("items", items)
     }
 
     private fun resolve(context: Context, id: String?, packed: String?): JSONObject {
@@ -177,17 +196,10 @@ internal object LocalConnectServer {
         val original = id?.let { catalog[it] } ?: incoming?.let { value ->
             val composite = value.optString("id"); catalog[composite] ?: value
         } ?: throw IllegalArgumentException("Canción no disponible")
-        val source = original.optString("source", incoming?.optString("source").orEmpty())
-        val request = ExtensionRuntime.streamRequest(source, original)
-        for (provider in ExtensionRuntime.streamProviders(context, source)) runCatching {
-            val stream = JSONObject(Gobackend.resolveExtensionStreamJSON(provider.getString("id"), request.toString(), UUID.randomUUID().toString()))
-            if (stream.optString("url").isNotBlank()) {
-                return JSONObject().put("url", stream.getString("url")).put("mime", stream.optString("mime", "audio/mp4"))
-                    .put("http_headers", stream.optJSONObject("headers") ?: JSONObject()).put("direct", true)
-                    .put("title", original.optString("name", original.optString("title")))
-            }
-        }
-        throw IllegalStateException("Ninguna extensión entregó audio")
+        val stream = MusicEngine.resolveStream(context, original)
+        return JSONObject().put("url", stream.url).put("mime", stream.mimeType.ifBlank { "audio/mp4" })
+            .put("http_headers", JSONObject(stream.headers as Map<*, *>)).put("direct", true)
+            .put("title", original.optString("name", original.optString("title")))
     }
 
     private fun json(socket: java.net.Socket, status: Int, value: JSONObject) {

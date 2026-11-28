@@ -3,7 +3,6 @@ package com.rmusic.player.data
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Calendar
 import java.util.UUID
 
 class LocalStore(context: Context) {
@@ -12,9 +11,6 @@ class LocalStore(context: Context) {
     fun syncDeviceId(): String = prefs.getString("sync_device_id", null) ?: "android-${UUID.randomUUID()}".also {
         prefs.edit().putString("sync_device_id", it).apply()
     }
-    fun syncAccountKey(): String? = GoogleAccountManager.syncAccountKey(appContext)
-    fun usesAccountLibrary(): Boolean = syncAccountKey() != null ||
-        appContext.getSharedPreferences("account_playlist_owners", Context.MODE_PRIVATE).all.isNotEmpty()
 
     fun favorites(): Set<Long> = prefs.getStringSet("favorites", emptySet()).orEmpty().mapNotNull(String::toLongOrNull).toSet()
     fun saveFavorites(ids: Set<Long>) = prefs.edit().putStringSet("favorites", ids.map(Long::toString).toSet()).apply()
@@ -32,17 +28,9 @@ class LocalStore(context: Context) {
     fun playCounts(): Map<Long, Int> = readLongIntMap("counts")
     fun recent(): Map<Long, Int> = readLongIntMap("recent")
     fun saveRecent(value: Map<Long, Int>) = writeLongIntMap("recent", value)
-    fun weeklyPlayCounts(): Map<Long, Int> = readLongIntMap("week_counts_${weekKey()}")
-    fun weeklyListeningSeconds(): Long = prefs.getLong("week_seconds_${weekKey()}", 0L)
     @Synchronized fun increment(songId: Long) {
         val counts = playCounts().toMutableMap(); counts[songId] = (counts[songId] ?: 0) + 1; writeLongIntMap("counts", counts)
         val recents = recent().toMutableMap(); recents[songId] = (System.currentTimeMillis() / 1000L).toInt(); writeLongIntMap("recent", recents)
-        val weekly = weeklyPlayCounts().toMutableMap(); weekly[songId] = (weekly[songId] ?: 0) + 1; writeLongIntMap("week_counts_${weekKey()}", weekly)
-    }
-    @Synchronized fun addWeeklyListeningSeconds(seconds: Long) {
-        if (seconds <= 0L) return
-        val key = "week_seconds_${weekKey()}"
-        prefs.edit().putLong(key, prefs.getLong(key, 0L) + seconds).apply()
     }
     fun playlists(): List<Playlist> = runCatching {
         val array = JSONArray(prefs.getString("playlists", "[]"))
@@ -63,8 +51,5 @@ class LocalStore(context: Context) {
     }.getOrDefault(emptyMap())
     private fun writeLongIntMap(key: String, value: Map<Long, Int>) {
         val json = JSONObject(); value.forEach { (id, count) -> json.put(id.toString(), count) }; prefs.edit().putString(key, json.toString()).apply()
-    }
-    private fun weekKey(): String = Calendar.getInstance().let { calendar ->
-        "${calendar.weekYear}_${calendar.get(Calendar.WEEK_OF_YEAR)}"
     }
 }

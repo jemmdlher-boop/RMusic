@@ -1,6 +1,50 @@
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_rmusic_black_silver"
-    android:insetLeft="4dp"
-    android:insetTop="4dp"
-    android:insetRight="4dp"
-    android:insetBottom="4dp" />
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Icono de RMusic: la "R" dentro de un anillo de progreso con su punto de reproducción, con el
+  degradado de neón de la app (cian, coral y magenta). Todo queda dentro de la zona segura (r 33).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Pista del anillo -->
+    <path android:pathData="M54,27a27,27 0,1 1,0 54a27,27 0,1 1,0 -54"
+        android:strokeColor="#1FFFFFFF" android:strokeWidth="5.5" />
+    <!-- Brillo del progreso -->
+    <path android:pathData="M54,27 A27,27 0,1 1,30.62 40.5"
+        android:strokeWidth="11" android:strokeLineCap="round" android:strokeAlpha="0.18">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="80" android:startY="24" android:endX="28" android:endY="84">
+                <item android:offset="0" android:color="#FF19D9FF" />
+                <item android:offset="0.5" android:color="#FFFF5A3C" />
+                <item android:offset="1" android:color="#FFFF2BD6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Progreso -->
+    <path android:pathData="M54,27 A27,27 0,1 1,30.62 40.5"
+        android:strokeWidth="5.5" android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="80" android:startY="24" android:endX="28" android:endY="84">
+                <item android:offset="0" android:color="#FF19D9FF" />
+                <item android:offset="0.5" android:color="#FFFF5A3C" />
+                <item android:offset="1" android:color="#FFFF2BD6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- R -->
+    <group android:translateX="-1.5">
+        <path android:fillType="evenOdd"
+            android:pathData="M43,38 L43,70 L49.5,70 L49.5,57 L54,57 L60.5,70 L68,70 L60.6,55.6 C64.8,54 67,50.6 67,46.8 C67,41.4 62.8,38 56.6,38 Z M49.5,43.6 L56.2,43.6 C59,43.6 60.5,44.9 60.5,47.4 C60.5,49.9 59,51.4 56.2,51.4 L49.5,51.4 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="42" android:startY="37" android:endX="69" android:endY="71">
+                    <item android:offset="0" android:color="#FFFFFFFF" />
+                    <item android:offset="1" android:color="#FFD9E6FF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <!-- Punto de reproducción -->
+    <path android:pathData="M30.62,33.5a7,7 0,1 1,0 14a7,7 0,1 1,0 -14" android:fillColor="#4DFF2BD6" />
+    <path android:pathData="M30.62,36.1a4.4,4.4 0,1 1,0 8.8a4.4,4.4 0,1 1,0 -8.8" android:fillColor="#FFFFFFFF" />
+</vector>

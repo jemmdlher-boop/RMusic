@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /api/
+Disallow: /dl/
+Disallow: /admin.html
+Disallow: /cuenta.html
+Disallow: /registro.html

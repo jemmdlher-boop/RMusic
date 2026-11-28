@@ -41,15 +41,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.rmusic.player.engine.MusicEngine
 
 internal data class DownloadChoice(val songs: List<JSONObject>, val source: String, val provider: String, val quality: String)
 
-internal fun isVisibleMusicProvider(provider: JSONObject): Boolean {
-    if (provider.optString("id") == ExtensionRuntime.DEFAULT_PROVIDER) return true
-    val id = provider.optString("id").lowercase()
-    val name = provider.optString("display_name").lowercase()
-    return !id.contains("ytmusic") && !id.contains("youtube") && !name.contains("youtube music")
-}
+internal fun isVisibleMusicProvider(provider: JSONObject): Boolean = provider.optString("id") == MusicEngine.SOURCE
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable internal fun ExtensionMusicScreen(vm: ExtensionMusicViewModel = viewModel(), close: (() -> Unit)? = null, play: (String, JSONObject, List<JSONObject>) -> Unit) {
@@ -144,7 +140,6 @@ internal fun isVisibleMusicProvider(provider: JSONObject): Boolean {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (title.isNotBlank()) IconButton(::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
-                else if (close != null) IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver a Inicio") }
                 Text(title.ifBlank { "Buscar música" }, Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (collectionDetail) IconButton(onClick = {
                     preparingCollection = true
@@ -282,36 +277,18 @@ private fun ExtensionSearchField(
 ) {
     val normalQuery by vm.query.collectAsStateWithLifecycle()
     val searchText = if (collectionDetail) collectionQuery else normalQuery
-    OutlinedTextField(
+    RMusicSearchBar(
         value = searchText,
-        onValueChange = { value ->
-            if (collectionDetail) onCollectionQueryChange(value.take(200))
-            else vm.query.value = value.take(200)
-        },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        placeholder = { Text(if (collectionDetail) "Buscar en esta colección" else "Canción, álbum o artista") },
-        shape = RoundedCornerShape(28.dp),
-        leadingIcon = { Icon(Icons.Default.Search, null) },
-        trailingIcon = {
-            if (searchText.isNotEmpty()) IconButton({
-                if (collectionDetail) onCollectionQueryChange("")
-                else {
-                    vm.query.value = ""
-                    vm.select(vm.selected.value)
-                }
-            }) { Icon(Icons.Default.Close, "Borrar búsqueda") }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = {
-            if (collectionDetail) keyboard?.hide() else onSearch(normalQuery)
-        }),
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = foreground.copy(.08f),
-            focusedContainerColor = foreground.copy(.11f),
-            unfocusedBorderColor = foreground.copy(.12f),
-            focusedBorderColor = accent
-        )
+        onValueChange = { value -> if (collectionDetail) onCollectionQueryChange(value) else vm.query.value = value },
+        placeholder = if (collectionDetail) "Buscar en esta colección" else "Buscar canciones y más",
+        onSearch = { if (collectionDetail) keyboard?.hide() else onSearch(normalQuery) },
+        onClear = {
+            if (collectionDetail) onCollectionQueryChange("")
+            else {
+                vm.query.value = ""
+                vm.select(vm.selected.value)
+            }
+        }
     )
 }
 
@@ -323,7 +300,7 @@ private fun resultIcon(kind: String) = when (kind) { "artist" -> Icons.Default.P
 ) {
     val available = providers.filter { it.optBoolean("has_download_provider") }
     val target = available.firstOrNull { it.optString("id") == source }?.optString("id")
-        ?: available.firstOrNull { it.optString("id") == ExtensionRuntime.DEFAULT_PROVIDER }?.optString("id")
+        ?: available.firstOrNull { it.optString("id") == MusicEngine.SOURCE }?.optString("id")
         ?: available.firstOrNull()?.optString("id").orEmpty()
     val provider = available.firstOrNull { it.optString("id") == target }
     val options = provider?.optJSONArray("quality_options")

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Detalle de álbum, playlist o artista: portada, datos, botones y lista de canciones. -->
+<component name="DetailScreen" extends="Group">
+    <interface>
+        <field id="action" type="assocarray" alwaysNotify="true" />
+        <field id="focusIn" type="boolean" alwaysNotify="true" onChange="onFocusIn" />
+        <field id="item" type="assocarray" onChange="load" />
+        <field id="refresh" type="boolean" alwaysNotify="true" onChange="onRefresh" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/common/Ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/DetailScreen.brs" />
+    <children>
+        <!-- Cabecera cinematográfica: la portada desenfocada a lo ancho detrás de todo. -->
+        <Poster id="heroBack" translation="[302,0]" width="1818" height="900" loadWidth="24" loadHeight="24" loadDisplayMode="scaleToZoom" opacity="0.6" />
+        <Rectangle id="heroTint" translation="[302,0]" width="1818" height="900" color="0x22123AFF" opacity="0" />
+        <Poster translation="[302,0]" width="1818" height="900" uri="pkg:/images/hero_fade.png" />
+        <Poster translation="[310,50]" width="480" height="480" uri="pkg:/images/shadow.png" />
+        <Rectangle translation="[340,80]" width="420" height="420" color="0x1B1729FF" />
+        <Poster id="cover" translation="[340,80]" width="420" height="420" loadWidth="640" loadHeight="640" loadDisplayMode="scaleToZoom"
+            failedBitmapUri="pkg:/images/cover_placeholder.jpg" loadingBitmapUri="pkg:/images/cover_placeholder.jpg" />
+        <Label id="kind" translation="[340,526]" width="420" color="0x19D9FFFF">
+            <Font role="font" uri="font:BoldSystemFontFile" size="24" />
+        </Label>
+        <Label id="title" translation="[340,562]" width="440" color="0xFFFFFFFF" wrap="true" maxLines="3" lineSpacing="0">
+            <Font role="font" uri="font:BoldSystemFontFile" size="46" />
+        </Label>
+        <Label id="subtitle" translation="[340,640]" width="420" color="0xB4AEC4FF" wrap="true" maxLines="3">
+            <Font role="font" uri="font:SystemFontFile" size="26" />
+        </Label>
+        <ButtonRow id="buttons" translation="[340,760]" height="72" spacing="14" />
+        <MarkupList id="list" translation="[820,80]" itemComponentName="ListRow" itemSize="[1000,100]" itemSpacing="[0,8]"
+            numRows="8" drawFocusFeedback="false" vertFocusAnimationStyle="floatingFocus"
+            sectionDividerTextColor="0x19D9FFFF" sectionDividerSpacing="14" sectionDividerHeight="54">
+            <Font role="sectionDividerFont" uri="font:BoldSystemFontFile" size="30" />
+        </MarkupList>
+        <Poster id="spinner" translation="[1272,420]" width="96" height="96" uri="pkg:/images/spinner.png" />
+        <Animation id="spin" duration="1" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator key="[0,1]" keyValue="[0,-6.2832]" fieldToInterp="spinner.rotation" />
+        </Animation>
+        <Label id="status" translation="[820,440]" width="1000" horizAlign="center" color="0xB4AEC4FF" wrap="true" visible="false">
+            <Font role="font" uri="font:SystemFontFile" size="30" />
+        </Label>
+    </children>
+</component>

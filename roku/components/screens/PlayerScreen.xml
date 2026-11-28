@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Reproductor a pantalla completa: portada, título, artista, letra sincronizada (LRCLIB), barra de
+  progreso y controles. Botones del control: Reproducir/Pausa, Retroceso/Avance (10 s), Atrás.
+  Con videoclip (modo Vídeo) las capas de fondo se ocultan y el clip, que el nodo Video de la
+  escena dibuja detrás, aparece con un fundido; Arriba oculta la información para verlo entero.
+-->
+<component name="PlayerScreen" extends="Group">
+    <interface>
+        <field id="action" type="assocarray" alwaysNotify="true" />
+        <field id="focusIn" type="boolean" alwaysNotify="true" onChange="onFocusIn" />
+        <field id="state" type="assocarray" onChange="onState" />
+        <field id="favorite" type="boolean" onChange="onFavorite" />
+        <field id="videoShown" type="boolean" value="false" onChange="onVideoShown" />
+        <field id="settingsVersion" type="integer" value="0" onChange="applySettings" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/common/Ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/PlayerScreen.brs" />
+    <children>
+        <Group id="backLayers">
+            <Rectangle width="1920" height="1080" color="0x07060CFF" />
+            <!-- Desenfoque: una portada diminuta (24 px) ampliada a toda la pantalla queda borrosa. -->
+            <Poster id="backdrop" translation="[-200,-620]" width="2320" height="2320" loadWidth="24" loadHeight="24" loadDisplayMode="scaleToZoom" opacity="0.8" />
+            <Rectangle id="tint" width="1920" height="1080" color="0x22123AFF" opacity="0" />
+            <Rectangle id="dark" width="1920" height="1080" color="0x07060CB8" />
+            <Poster id="glow" width="1920" height="1080" uri="pkg:/images/bg.jpg" opacity="0.4" />
+        </Group>
+        <!-- Velo sobre el videoclip: empieza negro y se aclara con un fundido de 2,5 s. -->
+        <Rectangle id="veil" width="1920" height="1080" color="0x000000FF" opacity="1" visible="false" />
+        <Animation id="veilFade" duration="2.5" easeFunction="outCubic">
+            <FloatFieldInterpolator id="veilInterp" key="[0,1]" keyValue="[1,0.42]" fieldToInterp="veil.opacity" />
+        </Animation>
+
+        <Group id="info">
+            <Group id="coverGroup" scaleRotateCenter="[430,430]">
+                <Poster translation="[110,110]" width="640" height="640" uri="pkg:/images/shadow.png" />
+                <Rectangle translation="[150,150]" width="560" height="560" color="0x1B1729FF" />
+                <Poster id="cover" translation="[150,150]" width="560" height="560" loadWidth="640" loadHeight="640" loadDisplayMode="scaleToZoom"
+                    failedBitmapUri="pkg:/images/cover_placeholder.jpg" loadingBitmapUri="pkg:/images/cover_placeholder.jpg" />
+            </Group>
+            <Group id="textGroup">
+                <Label id="position" translation="[790,150]" width="980" color="0x19D9FFFF">
+                    <Font role="font" uri="font:BoldSystemFontFile" size="24" />
+                </Label>
+                <Label id="title" translation="[790,188]" width="980" color="0xFFFFFFFF" wrap="true" maxLines="2" lineSpacing="0">
+                    <Font role="font" uri="font:BoldSystemFontFile" size="58" />
+                </Label>
+                <Label id="artist" translation="[790,330]" width="980" color="0xDAD5E6FF" wrap="false">
+                    <Font role="font" uri="font:SystemFontFile" size="36" />
+                </Label>
+                <Label id="album" translation="[790,382]" width="980" color="0x8F88A3FF" wrap="false">
+                    <Font role="font" uri="font:SystemFontFile" size="28" />
+                </Label>
+                <!-- Letra animada: todas las líneas en una columna que se desliza; la actual se ilumina. -->
+                <Group id="lyrics" translation="[790,440]" clippingRect="[0,0,1010,330]">
+                    <Group id="lyScroll" />
+                    <Label id="lyNote" width="980" color="0x8F88A3FF" wrap="true" maxLines="2" visible="false">
+                        <Font role="font" uri="font:SystemFontFile" size="30" />
+                    </Label>
+                </Group>
+                <Animation id="lyAnim" duration="0.55" easeFunction="outCubic">
+                    <Vector2DFieldInterpolator id="lyMove" key="[0,1]" keyValue="[[0,0],[0,0]]" fieldToInterp="lyScroll.translation" />
+                    <FloatFieldInterpolator id="lyOn" key="[0,1]" keyValue="[0.3,1]" fieldToInterp="lyScroll.opacity" />
+                    <FloatFieldInterpolator id="lyOff" key="[0,1]" keyValue="[1,0.3]" fieldToInterp="lyScroll.opacity" />
+                    <Vector2DFieldInterpolator id="lyGrow" key="[0,1]" keyValue="[[1,1],[1.05,1.05]]" fieldToInterp="lyScroll.scale" />
+                    <Vector2DFieldInterpolator id="lyShrink" key="[0,1]" keyValue="[[1.05,1.05],[1,1]]" fieldToInterp="lyScroll.scale" />
+                </Animation>
+                <Group id="statusGroup" translation="[790,470]">
+                    <Poster id="spinner" width="64" height="64" uri="pkg:/images/spinner.png" />
+                    <Label id="status" translation="[88,0]" width="890" height="64" vertAlign="center" color="0xDAD5E6FF" wrap="true" maxLines="2">
+                        <Font role="font" uri="font:SystemFontFile" size="30" />
+                    </Label>
+                </Group>
+            </Group>
+
+            <Rectangle id="barTrack" translation="[150,778]" width="1620" height="8" color="0xFFFFFF33" />
+            <Poster id="barFill" translation="[150,778]" width="1" height="8" uri="pkg:/images/bar_gradient.png" visible="false" />
+            <Poster id="barLoad" translation="[150,778]" width="1" height="8" uri="pkg:/images/bar_gradient.png" opacity="0.3" visible="false" />
+            <Poster id="knob" translation="[138,770]" width="24" height="24" uri="pkg:/images/circle.png" />
+            <Label id="elapsed" translation="[150,800]" width="300" color="0xB4AEC4FF">
+                <Font role="font" uri="font:SystemFontFile" size="26" />
+            </Label>
+            <Label id="remaining" translation="[1470,800]" width="300" horizAlign="right" color="0xB4AEC4FF">
+                <Font role="font" uri="font:SystemFontFile" size="26" />
+            </Label>
+
+            <ButtonRow id="controls" translation="[0,870]" height="96" spacing="22" centerWidth="1920" />
+            <Label id="hint" translation="[150,1002]" width="1620" horizAlign="center" color="0x7D768FFF"
+                text="Retroceso / Avance del control: 10 s   ·   *: opciones   ·   Atrás: volver">
+                <Font role="font" uri="font:SystemFontFile" size="22" />
+            </Label>
+        </Group>
+        <Label id="watchHint" translation="[96,990]" width="1728" horizAlign="right" color="0xFFFFFFB0" visible="false"
+            text="Pulsa cualquier botón para ver la información">
+            <Font role="font" uri="font:SystemFontFile" size="24" />
+        </Label>
+        <Timer id="idleTimer" duration="6" repeat="false" />
+        <!-- La portada "respira" muy despacio mientras suena. -->
+        <Animation id="breath" duration="6" repeat="true" easeFunction="inOutQuad">
+            <Vector2DFieldInterpolator key="[0,0.5,1]" keyValue="[[1,1],[1.025,1.025],[1,1]]" fieldToInterp="coverGroup.scale" />
+        </Animation>
+        <Animation id="spin" duration="1" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator key="[0,1]" keyValue="[0,-6.2832]" fieldToInterp="spinner.rotation" />
+        </Animation>
+    </children>
+</component>

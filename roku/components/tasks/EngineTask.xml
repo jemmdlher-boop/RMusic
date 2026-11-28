@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tarea del motor: una petición (Inicio, búsqueda, detalle, letra, videoclip) por instancia. -->
+<component name="EngineTask" extends="Task">
+    <interface>
+        <field id="request" type="assocarray" />
+        <field id="result" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/engine/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Http.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Spotify.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/YouTube.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Lyrics.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/MusicVideo.brs" />
+    <script type="text/brightscript" uri="pkg:/components/engine/Letterbox.brs" />
+    <script type="text/brightscript" uri="pkg:/components/tasks/EngineTask.brs" />
+</component>

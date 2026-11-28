@@ -12,7 +12,7 @@ import androidx.work.workDataOf
 import com.antonkarpenko.ffmpegkit.FFmpegKit
 import com.antonkarpenko.ffmpegkit.FFprobeKit
 import com.antonkarpenko.ffmpegkit.ReturnCode
-import gobackend.Gobackend
+import com.rmusic.player.engine.MusicEngine
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.io.File
@@ -30,61 +30,34 @@ class ExtensionDownloadWorker(context: Context, params: WorkerParameters) : Coro
             if (DownloadDuplicates.exists(context, track, DownloadDuplicates.library(context))) {
                 return@withContext Result.success(workDataOf("status" to "Ya está en tu biblioteca", "percent" to 100))
             }
-            ExtensionRuntime.initialize(context)
             val prefs = settingsPreferences(context)
             if (prefs.getBoolean("native_download_service", true)) setForeground(downloadForeground(track))
-            check(ExtensionRuntime.installed(context).any { it.optString("id") == provider && it.optBoolean("enabled") }) { "El proveedor está desactivado o desinstalado" }
             setProgress(workDataOf("status" to "Descargando…"))
-            val request = ExtensionRuntime.downloadRequest(provider, inputData.getString("source") ?: provider,
-                track, inputData.getString("quality") ?: "best", root, id.toString())
-                .put("use_fallback", prefs.getBoolean("download_fallback", true))
-                .put("songlink_region", prefs.getString("songlink_region", "US") ?: "US")
-            val result = coroutineScope {
-                val download = async(Dispatchers.IO) { JSONObject(Gobackend.downloadWithExtensionsJSON(request.toString())) }
-                val progress = launch {
-                    while (isActive) {
-                        val item = runCatching { JSONObject(Gobackend.getAllDownloadProgress()).optJSONObject("items")?.optJSONObject(id.toString()) }.getOrNull()
-                        if (item != null) {
-                            val total = item.optLong("bytes_total")
-                            val ratio = item.optDouble("progress", 0.0)
-                            val percent = if (total > 0 || ratio > 0.0) (ratio.coerceIn(0.0, 1.0) * 100).toInt().coerceAtMost(99) else -1
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                setProgress(workDataOf("status" to "Descargando…", "percent" to percent))
-                            }
-                        }
-                        delay(1_500)
-                    }
-                }
-                try { download.await() }
-                catch (e: CancellationException) { Gobackend.cancelDownload(id.toString()); throw e }
-                finally { progress.cancelAndJoin() }
+            // Songs saved before the album was known get it now, for the file's tags.
+            if (track.optString("album_name").isBlank() || track.optString("artists").isBlank()) {
+                runCatching { MusicEngine.findTrack(context, track.optString("name"), track.optString("artists")) }.getOrNull()
+                    ?.takeIf { it.optString("id") == track.optString("id") }
+                    ?.let { full -> listOf("artists", "album_name", "cover_url").forEach { if (track.optString(it).isBlank()) track.put(it, full.optString(it)) } }
             }
-            check(result.optBoolean("success")) {
-                if (result.optString("error_type") == "verification_required") "Verifica el proveedor y reintenta la descarga."
-                else result.optString("error", "No se pudo descargar")
+            val job = coroutineContext[Job]
+            val downloaded = MusicEngine.download(context, track, inputData.getString("quality") ?: "opus", root,
+                cancelled = { job?.isActive == false || isStopped }) { bytes, total ->
+                val percent = if (total > 0) (bytes * 100 / total).toInt().coerceIn(0, 98) else -1
+                if (percent != lastPercent) {
+                    lastPercent = percent
+                    runCatching { setProgressAsync(workDataOf("status" to "Descargando…", "percent" to percent)) }
+                }
             }
             ensureActive()
-            val source = File(result.getString("file_path")).canonicalFile
-            check(source.toPath().startsWith(root.canonicalFile.toPath()) && source.isFile && source.length() > 0) { "El proveedor no entregó un archivo de audio válido" }
+            val source = downloaded.file.canonicalFile
+            check(source.toPath().startsWith(root.canonicalFile.toPath()) && source.isFile && source.length() > 0) { "No se recibió un archivo de audio válido" }
             lastPercent = 99
             setProgress(workDataOf("status" to "Preparando audio…", "percent" to 99))
-            val descriptor = result.optJSONObject("decryption")
-            val key = descriptor?.optString("key").orEmpty().ifBlank { result.optString("decryption_key") }
-            val extension = descriptor?.optString("output_extension").orEmpty().trimStart('.').ifBlank {
-                result.optString("actual_extension").trimStart('.').ifBlank { source.extension }
-            }.lowercase().let { if (it in setOf("flac", "mp3", "m4a", "mp4", "opus", "ogg", "wav", "aac")) it else "m4a" }
+            val extension = downloaded.extension
             val output = File(root, "published.$extension")
-            val cover = DownloadArtwork.prepare(context, track, source, result.optString("cover_url"))
+            val cover = DownloadArtwork.prepare(context, track, source, track.optString("cover_url"))
             ensureActive()
             val args = mutableListOf("-y", "-v", "error", "-protocol_whitelist", "file,crypto,data")
-            if (key.isNotEmpty()) {
-                check(descriptor == null || descriptor.optString("strategy") == "ffmpeg.mov_key") { "Método de descifrado no reconocido" }
-                val raw = key.removePrefix("0x")
-                val hex = if (raw.matches(Regex("[a-fA-F0-9]+")) && raw.length % 2 == 0) raw else
-                    android.util.Base64.decode(raw, android.util.Base64.DEFAULT).joinToString("") { "%02x".format(it) }
-                args.addAll(listOf("-decryption_key", hex, "-f", "mov"))
-            }
             args.addAll(listOf("-i", source.absolutePath))
             val coverStart = args.size
             if (cover != null && extension in setOf("mp3", "flac", "m4a", "mp4")) {
@@ -138,7 +111,7 @@ class ExtensionDownloadWorker(context: Context, params: WorkerParameters) : Coro
             }
             Result.success(workDataOf("status" to "Descargada", "percent" to 100))
         } catch (e: CancellationException) {
-            Gobackend.cancelDownload(id.toString()); throw e
+            throw e
         } catch (e: Exception) {
             if (settingsPreferences(context).getBoolean("export_failed_downloads", false)) {
                 runCatching { exportFailure(track, provider) }
@@ -157,7 +130,7 @@ class ExtensionDownloadWorker(context: Context, params: WorkerParameters) : Coro
             android.app.NotificationChannel(channel, "Descargas de música", android.app.NotificationManager.IMPORTANCE_LOW)
         )
         val notification = androidx.core.app.NotificationCompat.Builder(applicationContext, channel)
-            .setSmallIcon(R.drawable.ic_rmusic)
+            .setSmallIcon(R.drawable.ic_stat_rmusic)
             .setContentTitle("Descargando música")
             .setContentText(track.optString("name"))
             .setOngoing(true).setOnlyAlertOnce(true)
@@ -176,7 +149,7 @@ class ExtensionDownloadWorker(context: Context, params: WorkerParameters) : Coro
         // Do not export provider errors: they can contain session URLs or credentials.
         val text = "RMusic — Descarga fallida\n" +
             "Canción: ${track.optString("name")}\nArtista: ${track.optString("artists")}\n" +
-            "Álbum: ${track.optString("album_name")}\nProveedor: $provider\n" +
+            "Álbum: ${track.optString("album_name")}\nOrigen: Spotify + YouTube Music\n" +
             "Fecha: ${java.util.Date()}\nNo se pudo completar la descarga. Puedes reintentar desde RMusic.\n"
         val resolver = applicationContext.contentResolver
         if (Build.VERSION.SDK_INT >= 29) {

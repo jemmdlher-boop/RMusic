@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono de notificación: solo la silueta blanca (Android la pinta del color del sistema). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <group android:translateX="-22" android:translateY="-22">
+        <path android:pathData="M54,27 A27,27 0,1 1,30.62 40.5"
+            android:strokeColor="#FFFFFFFF" android:strokeWidth="6" android:strokeLineCap="round" />
+        <group android:translateX="-1.5">
+            <path android:fillType="evenOdd" android:fillColor="#FFFFFFFF"
+                android:pathData="M43,38 L43,70 L49.5,70 L49.5,57 L54,57 L60.5,70 L68,70 L60.6,55.6 C64.8,54 67,50.6 67,46.8 C67,41.4 62.8,38 56.6,38 Z M49.5,43.6 L56.2,43.6 C59,43.6 60.5,44.9 60.5,47.4 C60.5,49.9 59,51.4 56.2,51.4 L49.5,51.4 Z" />
+        </group>
+        <path android:pathData="M30.62,36.1a4.4,4.4 0,1 1,0 8.8a4.4,4.4 0,1 1,0 -8.8" android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Elemento del menú lateral: icono y nombre de la sección. -->
+<component name="NavItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="onContent" />
+        <field id="focusPercent" type="float" onChange="onFocus" />
+        <field id="itemHasFocus" type="boolean" onChange="onFocus" />
+        <field id="listHasFocus" type="boolean" onChange="onFocus" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/items/NavItem.brs" />
+    <children>
+        <Poster id="pill" width="236" height="68" uri="pkg:/images/pill.9.png" blendColor="0x19D9FFFF" opacity="0" />
+        <Rectangle id="mark" translation="[0,14]" width="6" height="40" color="0x19D9FFFF" visible="false" />
+        <Poster id="icon" translation="[22,16]" width="36" height="36" blendColor="0xB4AEC4FF" />
+        <Label id="label" translation="[74,0]" width="160" height="68" vertAlign="center" color="0xB4AEC4FF">
+            <Font role="font" uri="font:BoldSystemFontFile" size="28" />
+        </Label>
+    </children>
+</component>

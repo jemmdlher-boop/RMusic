@@ -6,7 +6,7 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.rmusic.player.data.Song
-import gobackend.Gobackend
+import com.rmusic.player.engine.MusicEngine
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
@@ -116,19 +116,15 @@ internal object DownloadArtwork {
             try { retriever.setDataSource(context, song.uri); retriever.embeddedPicture } finally { retriever.release() }
         }.getOrNull()
         if (embedded != null) runCatching { save(context, track, embedded) }.getOrNull()?.let { return Uri.fromFile(it) }
-        val providers = ExtensionRuntime.installed(context).filter { it.optBoolean("enabled") && it.optBoolean("has_metadata_provider") }
-        for (provider in providers) {
-            currentCoroutineContext().ensureActive()
-            val matches = runCatching {
-                val raw = Gobackend.customSearchWithExtensionJSONWithRequestID(provider.getString("id"), "${song.title} ${song.artist}".take(200), ExtensionRuntime.searchOptions(provider, 10), "artwork-$id")
-                DownloadSearch.items(JSONArray(raw))
-            }.getOrDefault(emptyList())
-            currentCoroutineContext().ensureActive()
-            val candidate = matches.firstOrNull {
-                DownloadSearch.kind(it) == "track" && normalized(it.optString("name")) == normalized(song.title) &&
-                    normalized(it.optString("artists")) == normalized(song.artist) &&
-                    (song.album == "Sin album" || normalized(it.optString("album_name")) == normalized(song.album)) && coverUrl(it).isNotBlank()
-            } ?: continue
+        currentCoroutineContext().ensureActive()
+        val matches = runCatching { MusicEngine.search(context, "${song.title} ${song.artist}", "tracks", 10) }.getOrDefault(emptyList())
+        currentCoroutineContext().ensureActive()
+        val candidate = matches.firstOrNull {
+            DownloadSearch.kind(it) == "track" && normalized(it.optString("name")) == normalized(song.title) &&
+                normalized(it.optString("artists")) == normalized(song.artist) &&
+                (song.album == "Sin album" || normalized(it.optString("album_name")) == normalized(song.album)) && coverUrl(it).isNotBlank()
+        }
+        if (candidate != null) {
             track.put("cover_url", coverUrl(candidate))
             prepare(context, track, null)?.let { return Uri.fromFile(it) }
         }

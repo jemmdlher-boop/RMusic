@@ -5,22 +5,23 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.rmusic.player.engine.MusicEngine
+import com.rmusic.player.engine.YouTubeMusic
 
 @RunWith(AndroidJUnit4::class)
 class DownloadSearchTest {
-    @Test fun unifiedProviderKeepsSpotifyIdentityAndRemainsVisible() {
-        val track = JSONObject("""{"id":"69kOkLUCkxIZYexIgSG8rq","name":"Get Lucky","artists":"Daft Punk"}""")
-        val provider = JSONObject().put("id", ExtensionRuntime.DEFAULT_PROVIDER)
-            .put("display_name", "Spotify Web + YouTube Music")
-        assertTrue(isVisibleMusicProvider(provider))
-        for (source in listOf("spotify-web", ExtensionRuntime.DEFAULT_PROVIDER)) {
-            val stream = ExtensionRuntime.streamRequest(source, track)
-            assertEquals(ExtensionRuntime.DEFAULT_PROVIDER, stream.getString("source"))
-            assertEquals(track.getString("id"), stream.getString("spotify_id"))
-            val download = ExtensionRuntime.downloadRequest("ytmusic-spotiflac", source, track, "best", java.io.File("fixture"), "test")
-            assertEquals(ExtensionRuntime.DEFAULT_PROVIDER, download.getString("download_provider"))
-            assertEquals(track.getString("id"), download.getString("spotify_id"))
-        }
+    @Test fun builtInEngineIsVisibleAndOffersEveryCategory() {
+        assertTrue(isVisibleMusicProvider(MusicEngine.provider))
+        assertEquals(listOf("all", "tracks", "albums", "artists", "playlists"), DownloadSearch.categories(MusicEngine.provider).map { it.first })
+        assertTrue(MusicEngine.provider.optBoolean("has_download_provider"))
+        assertTrue(MusicEngine.isSource("spotify-web") && MusicEngine.isSource(MusicEngine.SOURCE))
+    }
+    @Test fun matchesTheSameRecordingOnly() {
+        val rows = listOf(
+            YouTubeMusic.Row("aaaaaaaaaaa", "Get Lucky (Live)", "Daft Punk", 600_000),
+            YouTubeMusic.Row("bbbbbbbbbbb", "Get Lucky", "Daft Punk, Pharrell Williams", 248_000),
+            YouTubeMusic.Row("ccccccccccc", "Lose Yourself to Dance", "Daft Punk", 353_000))
+        assertEquals(listOf("bbbbbbbbbbb"), YouTubeMusic.matches("Get Lucky", "Daft Punk", 248_413, rows))
     }
     @Test fun respectsProviderFiltersAndKeepsMixedResults() {
         val provider = JSONObject("""{"search_behavior":{"filters":[{"id":"songs"},{"id":"albums"},{"id":"artists"}]}}""")
