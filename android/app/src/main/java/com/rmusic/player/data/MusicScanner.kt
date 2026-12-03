@@ -10,7 +10,8 @@ object MusicScanner {
         val columns = mutableListOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.DATE_ADDED
+            MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.TRACK, MediaStore.Audio.Media.SIZE
         )
         columns += if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Audio.Media.RELATIVE_PATH
@@ -34,6 +35,8 @@ object MusicScanner {
             val albumIdIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             val durationIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val dateIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val trackIndex = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+            val sizeIndex = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE)
             val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 MediaStore.Audio.Media.RELATIVE_PATH
             } else {
@@ -56,7 +59,9 @@ object MusicScanner {
                     artworkUri = com.rmusic.player.DownloadArtwork.cached(context,
                         cursor.getString(titleIndex).orEmpty(), cursor.getString(artistIndex).orEmpty(), album)
                         ?: ContentUris.withAppendedId(android.net.Uri.parse("content://media/external/audio/albumart"), cursor.getLong(albumIdIndex)),
-                    isRMusicDownload = path.contains("Music/RMusic/", ignoreCase = true)
+                    isRMusicDownload = path.contains("Music/RMusic/", ignoreCase = true),
+                    track = if (trackIndex >= 0) cursor.getInt(trackIndex) else 0,
+                    size = if (sizeIndex >= 0) cursor.getLong(sizeIndex) else 0L
                 )
             }
         }

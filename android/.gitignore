@@ -20,6 +20,3 @@ keystore.properties
 *.p12
 *.pem
 mapping.txt
-sitio-web/data/
-sitio-web/node_modules/
-sitio-web/.env

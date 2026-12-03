@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,9 +21,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -41,7 +37,6 @@ private val Ink = Color(0xFF0B0814)
 
 private sealed interface Step {
     data object Announce : Step
-    data class Login(val error: String? = null) : Step
     data class Downloading(val progress: Float) : Step
     data class NeedPermission(val apk: File) : Step
     data object Installing : Step
@@ -76,14 +71,13 @@ private fun UpdateDialog(release: AppRelease, onClose: () -> Unit) {
         }
     }
     fun start() {
-        if (!UpdateClient.hasToken(context)) { step = Step.Login(); return }
         step = Step.Downloading(0f)
         job = scope.launch {
             runCatching { UpdateClient.download(context, release) { step = Step.Downloading(it) } }
                 .onSuccess(::install)
                 .onFailure { error ->
                     if (error is kotlinx.coroutines.CancellationException) return@onFailure
-                    step = if (error is UpdateException && error.needsLogin) Step.Login(error.message) else Step.Failed(error.message ?: "Error desconocido.")
+                    step = Step.Failed(error.message ?: "Error desconocido.")
                 }
         }
     }
@@ -125,14 +119,6 @@ private fun UpdateDialog(release: AppRelease, onClose: () -> Unit) {
                                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()))
                             Actions(primary = "Actualizar", onPrimary = ::start, secondary = "Recordar más tarde") {
                                 UpdateClient.snooze(context, release); onClose()
-                            }
-                        }
-                        is Step.Login -> LoginForm(current.error, onCancel = { step = Step.Announce }) { email, password, done ->
-                            scope.launch {
-                                runCatching { UpdateClient.signIn(context, email, password) }
-                                    .onSuccess { start() }
-                                    .onFailure { step = Step.Login(it.message ?: "No se pudo iniciar sesión.") }
-                                done()
                             }
                         }
                         is Step.Downloading -> Column {
@@ -183,38 +169,15 @@ private fun UpdateDialog(release: AppRelease, onClose: () -> Unit) {
 @Composable
 private fun Actions(primary: String?, onPrimary: () -> Unit, secondary: String, onSecondary: () -> Unit) {
     Spacer(Modifier.height(20.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onSecondary) { Text(secondary, color = Color.White.copy(.75f)) }
+    // Stacked, each as wide as the card: with large system fonts two buttons side by side squeezed
+    // the main one into a small circle with its word broken over three lines.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (primary != null) {
-            Spacer(Modifier.width(8.dp))
-            Button(onPrimary, colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color.Black)) {
-                Text(primary, fontWeight = FontWeight.Bold)
+            Button(onPrimary, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color.Black)) {
+                Text(primary, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
-    }
-}
-
-@Composable
-private fun LoginForm(error: String?, onCancel: () -> Unit, onSubmit: (String, String, () -> Unit) -> Unit) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    val fieldColors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-        focusedBorderColor = Cyan, unfocusedBorderColor = Color.White.copy(.25f), focusedLabelColor = Cyan,
-        unfocusedLabelColor = Color.White.copy(.6f), cursorColor = Cyan)
-    Column {
-        Text("Las descargas son solo para cuentas autorizadas. Inicia sesión una vez; RMusic guarda un acceso " +
-            "revocable para este teléfono, no tu contraseña.", color = Color.White.copy(.75f), style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Correo") }, singleLine = true, colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Contraseña") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
-        if (error != null) { Spacer(Modifier.height(8.dp)); Text(error, color = Coral, style = MaterialTheme.typography.bodySmall) }
-        Actions(primary = if (sending) "Entrando…" else "Entrar", onPrimary = {
-            if (!sending && email.isNotBlank() && password.isNotEmpty()) { sending = true; onSubmit(email, password) { sending = false } }
-        }, secondary = "Volver", onSecondary = onCancel)
+        TextButton(onSecondary, Modifier.fillMaxWidth()) { Text(secondary, color = Color.White.copy(.75f), maxLines = 1) }
     }
 }

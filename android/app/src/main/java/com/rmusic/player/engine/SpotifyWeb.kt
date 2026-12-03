@@ -388,6 +388,23 @@ internal object SpotifyWeb {
             .put("cover_url", summary.optString("cover_url")).put("track_list", tracks)
     }
 
+    /**
+     * One request for an artist: name, photo, most played songs and the artists Spotify relates
+     * to it. Used by the personal recommendations (cheaper than [artist], which reads the whole
+     * discography).
+     */
+    fun artistPreview(context: Context, id: String): JSONObject {
+        val data = query(context, "queryArtistOverview", Hash.ARTIST, JSONObject().put("uri", "spotify:artist:$id").put("locale", ""))
+            .obj("data", "artistUnion") ?: JSONObject()
+        val top = JSONArray()
+        data.arr("discography", "topTracks", "items").objects().forEach { item -> item.optJSONObject("track")?.let { track(it) }?.let(top::put) }
+        val related = JSONArray()
+        data.arr("relatedContent", "relatedArtists", "items").objects().forEach { item -> artist(item)?.let(related::put) }
+        return JSONObject().put("id", id).put("name", data.str("profile", "name"))
+            .put("image_url", bestImage(data.obj("visuals", "avatarImage")))
+            .put("top_tracks", top).put("related", related)
+    }
+
     fun artist(context: Context, id: String): JSONObject {
         val data = query(context, "queryArtistOverview", Hash.ARTIST, JSONObject().put("uri", "spotify:artist:$id").put("locale", ""))
             .obj("data", "artistUnion") ?: JSONObject()

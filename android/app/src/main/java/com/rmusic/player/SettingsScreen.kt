@@ -37,12 +37,13 @@ import kotlinx.coroutines.withContext
 
 internal data class RMusicSettings(val dynamicColor: Boolean = true, val blur: Boolean = true, val highRefresh: Boolean = true,
     val automaticLyrics: Boolean = true, val wifiOnly: Boolean = false, val videoBackground: Boolean = true,
-    val stopOnClose: Boolean = true)
+    val stopOnClose: Boolean = true, val adaptiveBars: Boolean = true)
 internal val LocalRMusicSettings = staticCompositionLocalOf { RMusicSettings() }
 internal fun settingsPreferences(context: Context) = context.getSharedPreferences("rmusic_settings", Context.MODE_PRIVATE)
 private fun readSettings(prefs: SharedPreferences) = RMusicSettings(prefs.getBoolean("dynamic_color", true), prefs.getBoolean("blur", true),
     prefs.getBoolean("high_refresh", true), prefs.getBoolean("automatic_lyrics", true), prefs.getBoolean("wifi_only", false),
-    prefs.getBoolean("video_background", true), prefs.getBoolean("stop_on_close", true))
+    prefs.getBoolean("video_background", true), prefs.getBoolean("stop_on_close", true),
+    prefs.getBoolean("adaptive_bars", true))
 @Composable internal fun rememberRMusicSettings(): RMusicSettings {
     val context = LocalContext.current
     val prefs = remember(context) { settingsPreferences(context) }
@@ -56,7 +57,12 @@ private fun readSettings(prefs: SharedPreferences) = RMusicSettings(prefs.getBoo
 }
 
 @OptIn(coil.annotation.ExperimentalCoilApi::class)
-@Composable internal fun SettingsScreen(library: LibraryViewModel, close: () -> Unit) {
+@Composable internal fun SettingsScreen(library: LibraryViewModel, tasteChanged: () -> Unit = {}, close: () -> Unit) {
+    var pickingArtists by remember { mutableStateOf(false) }
+    if (pickingArtists) {
+        ArtistPickerScreen(firstTime = false) { changed -> pickingArtists = false; if (changed) tasteChanged() }
+        return
+    }
     val context = LocalContext.current
     val prefs = remember(context) { settingsPreferences(context) }
     val settings = rememberRMusicSettings()
@@ -82,6 +88,7 @@ private fun readSettings(prefs: SharedPreferences) = RMusicSettings(prefs.getBoo
                 SettingsGroup {
                     SettingsToggle(Icons.Default.Palette, "Color dinámico", "Colores de la portada y del sistema", settings.dynamicColor) { set("dynamic_color", it) }
                     SettingsToggle(Icons.Default.BlurOn, "Desenfoque", "Fondo ambiental del reproductor", settings.blur) { set("blur", it) }
+                    SettingsToggle(Icons.Default.UnfoldLess, "Barra y reproductor adaptativos", "Se hacen pequeños mientras solo escuchas y vuelven al tocar la pantalla", settings.adaptiveBars) { set("adaptive_bars", it) }
                     SettingsToggle(Icons.Default.Videocam, "Videoclip de fondo", "El videoclip llena la pantalla del reproductor cuando la canción tiene uno. También se cambia con el botón junto al título. Usa datos", settings.videoBackground) { set("video_background", it) }
                     SettingsToggle(Icons.Default.Speed, "Alta fluidez", "Solicitar 90 Hz o más durante la reproducción", settings.highRefresh) { set("high_refresh", it) }
                 }
@@ -106,6 +113,7 @@ private fun readSettings(prefs: SharedPreferences) = RMusicSettings(prefs.getBoo
             item { SettingsSection("Música en línea") }
             item {
                 SettingsGroup {
+                    SettingsLink(Icons.Default.Favorite, "Tus artistas favoritos", "Cambia los artistas con los que RMusic arma tu Inicio") { pickingArtists = true }
                     SettingsLink(Icons.Default.Download, "Descargas", "Red, búsqueda y región") { downloads = true }
                     SettingsInfo(Icons.Default.Cloud, "Catálogo y audio", "Spotify para buscar y explorar · YouTube Music para escuchar y descargar")
                 }

@@ -20,7 +20,7 @@ import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 import kotlin.coroutines.coroutineContext
 
-/** Version published by the RMusic server (`GET /api/app/latest`). */
+/** Version described by the public `version.json` of the RMusic site. */
 data class AppRelease(
     val packageName: String,
     val versionCode: Long,
@@ -28,18 +28,19 @@ data class AppRelease(
     val notes: String,
     val sizeBytes: Long,
     val sha256: String,
-    val publishedAt: String
+    val publishedAt: String,
+    val apkUrl: String
 )
 
-class UpdateException(message: String, val needsLogin: Boolean = false) : IOException(message)
+class UpdateException(message: String) : IOException(message)
 
 /**
  * Self-updater for copies installed outside Google Play.
  *
- * Every request goes over HTTPS to [BuildConfig.UPDATE_BASE_URL]. The APK is downloaded through a
- * short-lived signed link that the server only issues to an authorised account, and before it is
- * handed to [PackageInstaller] the file must match the SHA-256 the server published, carry the same
- * package name, a higher version code and a signing certificate shared with the installed app.
+ * Reads the public `version.json` of the RMusic site ([BuildConfig.UPDATE_BASE_URL]) over HTTPS and
+ * downloads the APK it names (a GitHub release asset), following only HTTPS redirects. Before the
+ * file is handed to [PackageInstaller] it must match the published SHA-256, carry the same package
+ * name, the announced (higher) version code and a signing certificate shared with the installed app.
  */
 object UpdateClient {
     private const val PREFS = "rmusic_update"
@@ -60,12 +61,6 @@ object UpdateClient {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    // The device token lives in no-backup storage so cloud backups never carry it to another phone.
-    private fun tokenFile(context: Context) = File(context.noBackupFilesDir, "update_token")
-    fun hasToken(context: Context) = tokenFile(context).isFile
-    private fun token(context: Context) = runCatching { tokenFile(context).readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
-    fun signOut(context: Context) { tokenFile(context).delete() }
-
     fun snooze(context: Context, release: AppRelease) {
         prefs(context).edit().putLong("snoozed_version", release.versionCode)
             .putLong("snoozed_until", System.currentTimeMillis() + SNOOZE_MS).apply()
@@ -76,22 +71,15 @@ object UpdateClient {
         return p.getLong("snoozed_version", -1) == release.versionCode && System.currentTimeMillis() < p.getLong("snoozed_until", 0)
     }
 
-    private fun open(url: String, method: String = "GET", body: JSONObject? = null, auth: String? = null): HttpsURLConnection {
+    private fun open(url: String): HttpsURLConnection {
         val parsed = URL(url)
         if (parsed.protocol != "https") throw UpdateException("El servidor de actualizaciones debe usar HTTPS.")
         return (parsed.openConnection() as HttpsURLConnection).apply {
-            requestMethod = method
             connectTimeout = 10_000
             readTimeout = 20_000
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "RMusic/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.SDK_INT})")
-            if (auth != null) setRequestProperty("Authorization", "Bearer $auth")
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                outputStream.use { it.write(body.toString().toByteArray()) }
-            }
         }
     }
 
@@ -99,18 +87,31 @@ object UpdateClient {
         val code = responseCode
         val text = (if (code in 200..299) inputStream else errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         val data = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
-        if (code == 401) throw UpdateException(data.optString("error").ifBlank { "Inicia sesión con tu cuenta de RMusic." }, needsLogin = true)
         if (code !in 200..299) throw UpdateException(data.optString("error").ifBlank { "El servidor respondió HTTP $code." })
         return data
+    }
+
+    /** GitHub serves release assets through a redirect to its file host; only HTTPS hops are accepted. */
+    private fun openFollowingRedirects(url: String): HttpsURLConnection {
+        var current = url
+        repeat(6) {
+            val connection = open(current).apply { setRequestProperty("Accept", "application/octet-stream") }
+            val code = connection.responseCode
+            if (code !in 300..399) return connection
+            val next = connection.getHeaderField("Location") ?: throw UpdateException("Redirección sin destino.")
+            connection.disconnect()
+            current = URL(URL(current), next).toString()
+            if (!current.startsWith("https://")) throw UpdateException("La descarga intentó salir de HTTPS. Se canceló.")
+        }
+        throw UpdateException("Demasiadas redirecciones.")
     }
 
     /** Returns the newer release to announce, or null when the app is current, snoozed or the check failed. */
     suspend fun checkForUpdate(context: Context): AppRelease? = withContext(Dispatchers.IO) {
         if (!enabled || installedFromPlay(context)) return@withContext null
         runCatching {
-            val connection = open("${BuildConfig.UPDATE_BASE_URL}/api/app/latest")
+            val connection = open(BuildConfig.UPDATE_BASE_URL)
             try {
-                if (connection.responseCode == 204) return@runCatching null
                 val data = connection.json()
                 AppRelease(
                     packageName = data.getString("packageName"),
@@ -119,43 +120,25 @@ object UpdateClient {
                     notes = data.optString("notes"),
                     sizeBytes = data.optLong("sizeBytes"),
                     sha256 = data.getString("sha256").lowercase(),
-                    publishedAt = data.optString("publishedAt")
+                    publishedAt = data.optString("publishedAt"),
+                    apkUrl = data.getString("apkUrl")
                 )
             } finally { connection.disconnect() }
         }.getOrNull()?.takeIf {
             it.packageName == context.packageName && it.versionCode > BuildConfig.VERSION_CODE &&
-                it.sha256.matches(Regex("[0-9a-f]{64}")) && !isSnoozed(context, it)
+                it.sha256.matches(Regex("[0-9a-f]{64}")) && it.apkUrl.startsWith("https://") && !isSnoozed(context, it)
         }
-    }
-
-    /** Exchanges the account credentials for a revocable device token; the password is not stored. */
-    suspend fun signIn(context: Context, email: String, password: String) = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("email", email.trim()).put("password", password)
-            .put("device", "${Build.MANUFACTURER} ${Build.MODEL}".take(80))
-        val connection = open("${BuildConfig.UPDATE_BASE_URL}/api/app/login", "POST", body)
-        val token = try { connection.json().getString("token") } finally { connection.disconnect() }
-        tokenFile(context).writeText(token)
     }
 
     /** Downloads the release to private storage, reporting progress in 0..1 (or -1 when the size is unknown). */
     suspend fun download(context: Context, release: AppRelease, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
-        val token = token(context) ?: throw UpdateException("Inicia sesión con tu cuenta de RMusic.", needsLogin = true)
-        val linkRequest = open("${BuildConfig.UPDATE_BASE_URL}/api/app/download-link", "POST",
-            JSONObject().put("versionCode", release.versionCode), token)
-        val link = try { linkRequest.json().getString("url") } catch (e: UpdateException) {
-            if (e.needsLogin) signOut(context); throw e
-        } finally { linkRequest.disconnect() }
-
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val target = File(dir, "rmusic-${release.versionCode}.apk")
         val digest = MessageDigest.getInstance("SHA-256")
-        val connection = open(link).apply { setRequestProperty("Accept", "application/vnd.android.package-archive") }
+        val connection = openFollowingRedirects(release.apkUrl)
         try {
-            if (connection.responseCode != 200) throw UpdateException(when (connection.responseCode) {
-                403, 410 -> "El enlace de descarga caducó. Vuelve a intentarlo."
-                else -> "La descarga falló (HTTP ${connection.responseCode})."
-            })
+            if (connection.responseCode != 200) throw UpdateException("La descarga falló (HTTP ${connection.responseCode}).")
             val total = connection.contentLengthLong.takeIf { it > 0 } ?: release.sizeBytes.takeIf { it > 0 } ?: -1L
             if (total > MAX_APK_BYTES) throw UpdateException("El archivo es demasiado grande.")
             var written = 0L

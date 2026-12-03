@@ -51,6 +51,8 @@ internal class OnlineMusicViewModel(app: Application) : AndroidViewModel(app) {
         val job = viewModelScope.launch {
             try {
                 val content = withContext(Dispatchers.IO) {
+                    // The listener's own shelves (PersonalMix) load alongside Spotify's Home.
+                    val personal = async { runCatching { PersonalMix.sections(getApplication()) }.getOrDefault(emptyList()) }
                     val feed = runCatching { prefetched?.get() }.getOrNull()
                         ?: runCatching { MusicEngine.homeFeed(getApplication()) }.getOrNull()
                     val raw = feed?.optJSONArray("sections") ?: JSONArray()
@@ -64,11 +66,12 @@ internal class OnlineMusicViewModel(app: Application) : AndroidViewModel(app) {
                         }.filter { it.optString("id").isNotBlank() && it.optString("item_type") in listOf("track", "album", "artist", "playlist") }
                         normalized.takeIf { it.isNotEmpty() }?.let { HomeFeedSection(section.optString("title", "Descubre"), it.take(20)) }
                     }
-                    if (shelves.isNotEmpty() || artist.isBlank()) shelves.take(12) else {
+                    val general = if (shelves.isNotEmpty() || artist.isBlank()) shelves.take(12) else {
                         ensureActive()
                         val results = MusicEngine.search(getApplication(), artist, null, 12)
                         if (results.isEmpty()) emptyList() else listOf(HomeFeedSection("Explora · $artist", results))
                     }
+                    personal.await() + general
                 }
                 ensureActive()
                 sections.value = content
@@ -82,6 +85,9 @@ internal class OnlineMusicViewModel(app: Application) : AndroidViewModel(app) {
         feedJob = job
         job.invokeOnCompletion { if (feedJob === job) loading.value = false }
     }
+
+    /** Home again from scratch, e.g. after the listener chose their favorite artists. */
+    fun refresh() { if (lastProvider.isNotBlank()) load(lastProvider, lastArtist, force = true) }
 
     fun play(source: String, track: JSONObject, ready: (com.rmusic.player.data.Song) -> Unit) {
         ready(com.rmusic.player.playback.OnlineQueue.song(source, track))

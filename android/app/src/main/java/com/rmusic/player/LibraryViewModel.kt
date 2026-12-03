@@ -321,6 +321,17 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun toggleFavorite(id: Long) {
         val updated = _state.value.favorites.toMutableSet().apply { if (!add(id)) remove(id) }
         _state.value = _state.value.copy(favorites = updated); store.saveFavorites(updated)
+        (_state.value.songs.firstOrNull { it.id == id } ?: _state.value.currentSong?.takeIf { it.id == id })?.let { song ->
+            viewModelScope.launch(Dispatchers.IO) { com.rmusic.player.data.TasteProfile.recordFavorite(getApplication(), song.artist, id in updated) }
+        }
+        // An online song marked as favorite is kept like one in a playlist, so Favoritos shows it.
+        if (id in updated && _state.value.songs.none { it.id == id }) {
+            val song = _state.value.currentSong?.takeIf { it.id == id } ?: player.queue.firstOrNull { it.id == id }
+            if (song != null && song.uri.scheme == "rmusic-online") {
+                _state.value = _state.value.copy(songs = _state.value.songs + song)
+                viewModelScope.launch(Dispatchers.IO) { onlineSongs.rememberSong(song) }
+            }
+        }
         scheduleCloudSync()
     }
     fun setSort(sort: SortMode) {
@@ -352,6 +363,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         savePlaylists(updated)
     }
     fun deletePlaylist(id: Long) = savePlaylists(_state.value.playlists.filterNot { it.id == id })
+    fun duplicatePlaylist(id: Long) {
+        val original = _state.value.playlists.firstOrNull { it.id == id } ?: return
+        savePlaylists(_state.value.playlists + original.copy(id = System.currentTimeMillis(), name = "${original.name} (copia)"))
+    }
     fun renamePlaylist(id: Long, name: String) {
         val cleanName = name.trim()
         if (cleanName.isBlank()) return
@@ -409,6 +424,25 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         android.util.Log.i("RMusicOnline", text)
     }
 
+    // The song being listened to, for the taste profile: how much of it played before it changed.
+    private var tasteSong: Song? = null
+    private var tasteHeard = 0.0
+    private var tastePlayed = false
+
+    /** Learns from listening (data/TasteProfile.kt): heard to the end adds, skipped early takes a little. */
+    private fun noteTaste(current: Song, position: Long, duration: Long, playing: Boolean) {
+        if (tasteSong?.id != current.id) {
+            val previous = tasteSong
+            val heard = tasteHeard
+            if (previous != null && tastePlayed) viewModelScope.launch(Dispatchers.IO) {
+                com.rmusic.player.data.TasteProfile.recordListen(getApplication(), previous.artist, heard)
+            }
+            tasteSong = current; tasteHeard = 0.0; tastePlayed = false
+        }
+        if (playing) tastePlayed = true
+        if (duration > 0) tasteHeard = maxOf(tasteHeard, (position.toDouble() / duration).coerceIn(0.0, 1.0))
+    }
+
     private fun syncPlayer() {
         // While a TV plays, the screen follows the TV, not the paused phone player.
         if (casting) return
@@ -418,6 +452,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val position = player.position.coerceAtLeast(0L)
         val duration = player.duration.coerceAtLeast(0L)
         val isPlaying = player.isPlaying
+        noteTaste(current, position, duration, isPlaying)
         if (isPlaying && startClockSongId == current.id) reportStartTime(current)
         val shuffleEnabled = player.shuffleEnabled
         val repeatMode = player.repeatMode

@@ -120,6 +120,9 @@ internal object MusicEngine {
         SpotifyWeb.search(context.applicationContext, query.trim().take(200), filter, limit)
 
     /** Album and playlist: `track_list`. Artist: `top_tracks` and `albums`. */
+    /** An artist's photo, most played songs and related artists, in one request. */
+    fun artistPreview(context: Context, id: String): JSONObject = SpotifyWeb.artistPreview(context.applicationContext, id)
+
     fun details(context: Context, kind: String, id: String): JSONObject = when (kind) {
         "album" -> SpotifyWeb.album(context.applicationContext, id)
         "playlist" -> SpotifyWeb.playlist(context.applicationContext, id)

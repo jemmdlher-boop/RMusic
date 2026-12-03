@@ -2,6 +2,16 @@
 
 package com.rmusic.player
 
+import kotlin.math.roundToInt
+
+import androidx.compose.ui.layout.layout
+
+import androidx.compose.animation.core.animateDpAsState
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.semantics
+
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -232,6 +242,7 @@ private fun AppShell(state: LibraryState, vm: LibraryViewModel, accent: Color, p
     val context = LocalContext.current
     val searchVm: ExtensionMusicViewModel = viewModel()
     val onlineVm: OnlineMusicViewModel = viewModel()
+    var pickArtists by remember { mutableStateOf(!com.rmusic.player.data.TasteProfile.onboarded(context)) }
     val jobs by searchVm.jobs.collectAsStateWithLifecycle()
     val activeDownloads = jobs.count { !it.state.isFinished }
     var showSettings by remember { mutableStateOf(false) }
@@ -256,18 +267,20 @@ private fun AppShell(state: LibraryState, vm: LibraryViewModel, accent: Color, p
         if (next != Tab.LIBRARY) localAlbumRequest = null
         tab = next
     }
+    // Navigation and mini player shrink while the user just listens (Ajustes > Apariencia).
+    val chrome = rememberAdaptiveChrome(LocalRMusicSettings.current.adaptiveBars && !fullPlayer && !showSettings && openPlaylist == null)
     SharedTransitionLayout {
     RMusicBackground {
-        Scaffold(modifier = Modifier.graphicsLayer { scaleX = backgroundScale.value; scaleY = backgroundScale.value }, containerColor = Color.Transparent, bottomBar = {
+        Scaffold(modifier = Modifier.watchTouches(chrome).graphicsLayer { scaleX = backgroundScale.value; scaleY = backgroundScale.value }, containerColor = Color.Transparent, bottomBar = {
             Column(Modifier.navigationBarsPadding()) {
                 AnimatedVisibility(visible = !fullPlayer, enter = fadeIn(tween(400)), exit = fadeOut(tween(400))) {
                     val miniVisibility = this
                     state.currentSong?.let { song ->
-                        MiniPlayer(song, state, vm, accent, { fullPlayer = true }, vm::togglePlayback, vm::previous, vm::next,
+                        MiniPlayer(song, state, vm, accent, chrome.level, { fullPlayer = true }, vm::togglePlayback, vm::previous, vm::next,
                             Modifier.sharedElement(rememberSharedContentState("artwork-${song.id}"), miniVisibility, boundsTransform = { _, _ -> tween(450) }))
                     }
                 }
-                BottomBar(tab, accent, activeDownloads, ::select)
+                BottomBar(tab, accent, activeDownloads, chrome.level, ::select)
             }
         }) { padding ->
             AnimatedContent(
@@ -316,47 +329,84 @@ private fun AppShell(state: LibraryState, vm: LibraryViewModel, accent: Color, p
                     Modifier.sharedElement(rememberSharedContentState("artwork-${song.id}"), this@AnimatedContent, boundsTransform = { _, _ -> tween(450) })) { fullPlayer = false }
             }
         }
+        // First time: the listener picks their favorite artists, the start of their own Home.
+        androidx.compose.animation.AnimatedVisibility(pickArtists, enter = fadeIn(tween(400)) + slideInVertically(tween(450)) { it / 8 },
+            exit = fadeOut(tween(300)) + slideOutVertically(tween(300)) { it / 8 }) {
+            ArtistPickerScreen(firstTime = true) { changed -> pickArtists = false; if (changed) onlineVm.refresh() }
+        }
         androidx.compose.animation.AnimatedVisibility(showSettings, enter = Motion.enterFromEnd, exit = Motion.exitToEnd) {
-            SettingsScreen(vm) { showSettings = false }
+            SettingsScreen(vm, tasteChanged = onlineVm::refresh) { showSettings = false }
         }
     }
     }
 }
 
-/** Floating glass navigation: icon and label on every item, a pill behind the active icon. */
+/**
+ * Floating glass navigation that adapts to the user (see AdaptiveChrome.kt): with labels while they
+ * interact, a slimmer icon-only capsule after a few quiet seconds, and a small handle after longer.
+ * Width, height, opacity and blur change together with springs, so it never jumps; a touch brings
+ * it back at once (and tapping the handle shows it too).
+ */
 @Composable
-private fun BottomBar(selected: Tab, accent: Color, activeDownloads: Int, change: (Tab) -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = .86f),
-        shape = RoundedCornerShape(30.dp),
-        border = RMusicStyle.glassBorder,
-        tonalElevation = 0.dp,
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().height(70.dp)
-    ) {
-        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tab.entries.forEach { tab ->
-                val active = tab == selected
-                val pillAlpha by animateFloatAsState(if (active) 1f else 0f, tween(260), label = "fondo de pestaña")
-                val pillWidth by animateFloatAsState(if (active) 1f else .55f, spring(dampingRatio = .6f, stiffness = 500f), label = "ancho de indicador")
-                val tint by animateColorAsState(if (active) Color.White else Color.White.copy(.62f), tween(220), label = "color de pestaña")
-                val interaction = remember { MutableInteractionSource() }
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = interaction, indication = null, onClickLabel = tab.label) { change(tab) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+private fun BottomBar(selected: Tab, accent: Color, activeDownloads: Int, level: ChromeLevel, change: (Tab) -> Unit) {
+    val springy = spring<Float>(dampingRatio = .82f, stiffness = 320f)
+    val width by animateFloatAsState(when (level) { ChromeLevel.FULL -> 1f; ChromeLevel.COMPACT -> .76f; ChromeLevel.HANDLE -> .26f }, springy, label = "ancho de barra")
+    // At the last level the bar folds away completely (no handle) and the mini player sinks into
+    // its place; any touch brings it back.
+    val height by animateDpAsState(when (level) { ChromeLevel.FULL -> 70.dp; ChromeLevel.COMPACT -> 52.dp; ChromeLevel.HANDLE -> 0.dp },
+        spring(dampingRatio = .82f, stiffness = 320f), label = "alto de barra")
+    val icons by animateFloatAsState(if (level == ChromeLevel.HANDLE) 0f else 1f, tween(260), label = "iconos de barra")
+    val labels by animateFloatAsState(if (level == ChromeLevel.FULL) 1f else 0f, tween(220), label = "textos de barra")
+    val glass by animateFloatAsState(when (level) { ChromeLevel.FULL -> .86f; ChromeLevel.COMPACT -> .80f; ChromeLevel.HANDLE -> .62f }, tween(300), label = "vidrio de barra")
+    val gap by animateDpAsState(if (level == ChromeLevel.HANDLE) 0.dp else 6.dp, spring(dampingRatio = .82f, stiffness = 320f), label = "margen de barra")
+    if (height < 1.dp && level == ChromeLevel.HANDLE) return
+    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = gap), contentAlignment = Alignment.Center) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = glass),
+            shape = RoundedCornerShape(30.dp),
+            border = RMusicStyle.glassBorder,
+            tonalElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth(width).height(height)
+                .semantics { if (level == ChromeLevel.HANDLE) contentDescription = "Mostrar navegación" }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (icons > 0f) Row(
+                    Modifier.fillMaxSize().padding(horizontal = 6.dp)
+                        .graphicsLayer { alpha = icons; scaleX = .9f + .1f * icons; scaleY = .9f + .1f * icons }
+                        .blur(((1f - icons) * 8f).dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.width(58.dp).height(32.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(pillWidth).graphicsLayer { alpha = pillAlpha }
-                            .clip(RoundedCornerShape(16.dp)).background(accent.copy(alpha = .45f)))
-                        BadgedBox(badge = {
-                            if (tab == Tab.DOWNLOADS && activeDownloads > 0) Badge(containerColor = accent, contentColor = Color.Black) {
-                                Text(if (activeDownloads > 99) "99+" else activeDownloads.toString())
+                    Tab.entries.forEach { tab ->
+                        val active = tab == selected
+                        val pillAlpha by animateFloatAsState(if (active) 1f else 0f, tween(260), label = "fondo de pestaña")
+                        val pillWidth by animateFloatAsState(if (active) 1f else .55f, spring(dampingRatio = .6f, stiffness = 500f), label = "ancho de indicador")
+                        val tint by animateColorAsState(if (active) Color.White else Color.White.copy(.62f), tween(220), label = "color de pestaña")
+                        val interaction = remember { MutableInteractionSource() }
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = interaction, indication = null, onClickLabel = tab.label) { change(tab) },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(Modifier.width(54.dp).height(30.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(pillWidth).graphicsLayer { alpha = pillAlpha }
+                                    .clip(RoundedCornerShape(16.dp)).background(accent.copy(alpha = .45f)))
+                                BadgedBox(badge = {
+                                    if (tab == Tab.DOWNLOADS && activeDownloads > 0) Badge(containerColor = accent, contentColor = Color.Black) {
+                                        Text(if (activeDownloads > 99) "99+" else activeDownloads.toString())
+                                    }
+                                }) {
+                                    Icon(if (active) tab.activeIcon else tab.icon, tab.label, Modifier.size(24.dp), tint = tint)
+                                }
                             }
-                        }) {
-                            Icon(if (active) tab.activeIcon else tab.icon, null, Modifier.size(24.dp), tint = tint)
+                            if (labels > 0.01f) Text(tab.label, fontSize = 11.sp, maxLines = 1, color = tint,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                // The label keeps its real height (large system fonts included) and folds
+                                // away with the animation instead of being cut at a fixed size.
+                                modifier = Modifier.padding(top = (3f * labels).dp).layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    layout(placeable.width, (placeable.height * labels).roundToInt()) { placeable.placeRelative(0, 0) }
+                                }.graphicsLayer { alpha = labels; translationY = (1f - labels) * 8f })
                         }
                     }
-                    Text(tab.label, fontSize = 11.sp, maxLines = 1, color = tint,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(top = 3.dp))
                 }
             }
         }
@@ -409,9 +459,25 @@ internal fun SongRow(song: Song, state: LibraryState, vm: LibraryViewModel, queu
     }
 }
 
+/**
+ * The mini player. Full: cover, song and artist, play/pause and next, with the progress line.
+ * Compact (after a few quiet seconds, see AdaptiveChrome.kt): a narrower capsule with a small
+ * cover, the song and play/pause only, so playback always stays in reach. A tap on the compact
+ * player opens it back up; a tap on the full one opens the player screen.
+ */
 @Composable
-private fun MiniPlayer(song: Song, state: LibraryState, vm: LibraryViewModel, accent: Color, open: () -> Unit, toggle: () -> Unit, previous: () -> Unit, next: () -> Unit, artworkModifier: Modifier = Modifier) {
+private fun MiniPlayer(song: Song, state: LibraryState, vm: LibraryViewModel, accent: Color, level: ChromeLevel, open: () -> Unit,
+                       toggle: () -> Unit, previous: () -> Unit, next: () -> Unit, artworkModifier: Modifier = Modifier) {
     val progress by vm.playbackProgress.collectAsStateWithLifecycle()
+    val compact = level != ChromeLevel.FULL
+    val compactNow by rememberUpdatedState(compact)
+    // Whether the finger came down on the compact player: then the tap only opens it back up.
+    val pressedCompact = remember { booleanArrayOf(false) }
+    val springy = spring<Dp>(dampingRatio = .82f, stiffness = 320f)
+    val side by animateDpAsState(if (compact) 44.dp else 18.dp, springy, label = "ancho del mini reproductor")
+    val height by animateDpAsState(if (compact) 54.dp else 70.dp, springy, label = "alto del mini reproductor")
+    val cover by animateDpAsState(if (compact) 40.dp else 54.dp, springy, label = "portada del mini reproductor")
+    val extra by animateFloatAsState(if (compact) 0f else 1f, tween(260), label = "detalles del mini reproductor")
     var horizontalDrag = 0f
     val swipeModifier = Modifier.pointerInput(song.id) {
         detectHorizontalDragGestures(
@@ -427,16 +493,51 @@ private fun MiniPlayer(song: Song, state: LibraryState, vm: LibraryViewModel, ac
             onDragCancel = { horizontalDrag = 0f }
         )
     }
+    val pressWatch = Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                if (event.changes.any { it.pressed && !it.previousPressed }) pressedCompact[0] = compactNow
+            }
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = .82f),
         shape = RoundedCornerShape(34.dp),
         border = RMusicStyle.glassBorder,
         tonalElevation = 0.dp,
-        modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp).fillMaxWidth().then(swipeModifier).clickable(onClick = open)
+        modifier = Modifier.padding(horizontal = side, vertical = 2.dp).fillMaxWidth().then(pressWatch).then(swipeModifier)
+            .clickable(onClickLabel = if (compact) "Mostrar controles" else "Abrir reproductor") { if (!pressedCompact[0]) open() }
     ) {
         Column {
-            Row(Modifier.height(70.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { Artwork(song, artworkModifier.size(54.dp), 22.dp); Column(Modifier.weight(1f).padding(horizontal = 10.dp).clipToBounds()) { AnimatedContent(targetState = song, transitionSpec = { (slideInVertically(tween(280)) { it / 3 } + fadeIn(tween(280))) togetherWith (slideOutVertically(tween(200)) { -it / 3 } + fadeOut(tween(200))) }, label = "texto mini") { s -> Column { Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold); Text(s.artist, maxLines = 1, color = Color.White.copy(.62f)) } } }; IconButton(toggle, Modifier.size(44.dp)) { AnimatedContent(targetState = state.isPlaying, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) }, label = "icono mini") { playing -> Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pausar" else "Reproducir", Modifier.size(26.dp)) } }; IconButton(next, Modifier.size(44.dp)) { Icon(Icons.Default.SkipNext, "Siguiente", Modifier.size(26.dp)) } }
-            Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(.18f))) { Box(Modifier.fillMaxWidth(if (progress.duration > 0) (progress.position.toFloat() / progress.duration).coerceIn(0f, 1f) else 0f).fillMaxHeight().background(accent)) }
+            Row(Modifier.height(height).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(song, artworkModifier.size(cover), 22.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp).clipToBounds()) {
+                    AnimatedContent(targetState = song, transitionSpec = { (slideInVertically(tween(280)) { it / 3 } + fadeIn(tween(280))) togetherWith (slideOutVertically(tween(200)) { -it / 3 } + fadeOut(tween(200))) }, label = "texto mini") { s ->
+                        Column {
+                            Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                            // The artist folds away in the compact player; an unknown one is not shown at all.
+                            val artist = s.artist.takeIf { it.isNotBlank() && it != "Artista desconocido" && it != "<unknown>" }
+                            if (artist != null && extra > 0.01f) Text(artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(.62f),
+                                modifier = Modifier.layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    layout(placeable.width, (placeable.height * extra).roundToInt()) { placeable.placeRelative(0, 0) }
+                                }.graphicsLayer { alpha = extra })
+                        }
+                    }
+                }
+                IconButton(toggle, Modifier.size(44.dp)) {
+                    AnimatedContent(targetState = state.isPlaying, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) }, label = "icono mini") { playing ->
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pausar" else "Reproducir", Modifier.size(26.dp))
+                    }
+                }
+                if (extra > 0.01f) IconButton(next, Modifier.size((44f * extra).dp).graphicsLayer { alpha = extra; scaleX = extra; scaleY = extra }) {
+                    Icon(Icons.Default.SkipNext, "Siguiente", Modifier.size(26.dp))
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(if (compact) 2.dp else 3.dp).background(Color.White.copy(.18f))) {
+                Box(Modifier.fillMaxWidth(if (progress.duration > 0) (progress.position.toFloat() / progress.duration).coerceIn(0f, 1f) else 0f).fillMaxHeight().background(accent))
+            }
         }
     }
 }

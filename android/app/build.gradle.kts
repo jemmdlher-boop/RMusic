@@ -9,7 +9,7 @@ plugins {
 val appVersionCode = providers.gradleProperty("RMUSIC_VERSION_CODE").get().toInt()
 val appVersionName = providers.gradleProperty("RMUSIC_VERSION_NAME").get()
 
-// Dirección HTTPS del servidor de actualizaciones (no es secreta). Vacía = actualizador apagado.
+// Dirección HTTPS del version.json público del sitio de RMusic (no es secreta). Vacía = actualizador apagado.
 // Se define en gradle.properties, en ~/.gradle/gradle.properties o con -PRMUSIC_UPDATE_URL=https://...
 val updateUrl = providers.gradleProperty("RMUSIC_UPDATE_URL").orElse("").get().trim().trimEnd('/')
 require(updateUrl.isEmpty() || updateUrl.startsWith("https://")) { "RMUSIC_UPDATE_URL debe empezar por https://" }

@@ -6,11 +6,12 @@ Spotify Web aporta búsquedas, inicio, artistas, álbumes, playlists, portadas e
 
 ## Aplicación Android
 
-El código Android está en [`android/`](android/README.md) (versión 1.5.0). Ya no usa la extensión ni un
+El código Android está en [`android/`](android/README.md) (versión 1.6.2). Ya no usa la extensión ni un
 backend: trae su propio motor en Kotlin (Spotify Web para el catálogo y YouTube para el audio), sin
 servidores ni cuentas. Incluye un actualizador propio para copias instaladas fuera de Google Play y la
-configuración de firma y R8 para publicar. El sitio de distribución privada (servidor Node sin
-dependencias) está en [`android/sitio-web/`](android/sitio-web/INSTRUCCIONES.md).
+configuración de firma y R8 para publicar. La app se descarga gratis desde el sitio público
+https://jemmdlher-boop.github.io/RMusic/ (código del sitio y APK en
+[jemmdlher-boop.github.io](https://github.com/jemmdlher-boop/jemmdlher-boop.github.io)).
 
 Abre `android/` en Android Studio para compilar. El keystore y sus contraseñas nunca se suben: van en
 `android/keystore.properties` (ignorado) o en variables de entorno.

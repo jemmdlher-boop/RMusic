@@ -13,7 +13,11 @@ data class Song(
     val uri: Uri,
     val artworkUri: Uri,
     /** True only for files written by RMusic to its own download folder. */
-    val isRMusicDownload: Boolean = false
+    val isRMusicDownload: Boolean = false,
+    /** Track number from the file's tags (disc × 1000 + track), 0 when unknown. */
+    val track: Int = 0,
+    /** Size of the file on the phone in bytes, 0 for online songs. */
+    val size: Long = 0L
 )
 
 data class Playlist(val id: Long, val name: String, val songIds: List<Long>)
