@@ -17,6 +17,7 @@ Mientras la aplicación está abierta, el teléfono puede actuar como intermedia
 - Inicio muestra las secciones de Spotify (canciones en tendencia, artistas, álbumes, radios y rankings) en el idioma del teléfono. Si no hay secciones, busca contenido relacionado con un artista de la biblioteca local.
 - Pulsa una canción del catálogo o el botón de reproducir en la búsqueda para escuchar sin guardar un archivo en Música/RMusic. Descargar sigue siendo una acción independiente.
 - El reproductor lee el audio por bloques de 1 MB con una caché temporal, por eso se puede adelantar a cualquier punto. Si un enlace se rechaza, primero se renueva el del mismo archivo y luego se pasa al siguiente candidato (como máximo tres). Los rechazos HTTP 401/403 se distinguen de los errores generales de conexión.
+- Sin conexión no se descarta nada: la sesión, el enlace y el formato siguen siendo válidos. Cuando la red vuelve (`engine/NetworkMonitor.kt`), Inicio, la búsqueda, la canción, la letra, las portadas y las descargas que fallaron se vuelven a pedir solas. Una canción cortada menos de 10 minutos sigue sonando; tras un corte más largo queda lista, en pausa.
 - La reproducción requiere Internet y depende de la disponibilidad de Spotify y YouTube.
 
 ## Motor de música (Android)
@@ -68,7 +69,7 @@ RMusic trae su propio motor en Kotlin (`app/src/main/java/com/rmusic/player/engi
 - Al cargar la biblioteca se buscan letras para canciones sin sincronización guardada.
 - Android observa cambios en la biblioteca de audio mientras la app está activa; Windows inicia la búsqueda al importar archivos o carpetas.
 - Se priorizan letras sincronizadas; la búsqueda alternativa comprueba título, artista y duración (diferencia máxima de tres segundos).
-- Las letras se conservan localmente para escuchas sin conexión. Las búsquedas sin sincronización se vuelven a permitir tras una hora, al reproducir o actualizar la biblioteca.
+- Las letras se conservan localmente para escuchas sin conexión. Las búsquedas sin sincronización se vuelven a permitir tras una hora, al reproducir o actualizar la biblioteca. Si el servicio de letras no respondió, se repiten en cuanto vuelve la conexión.
 - Windows también lee archivos .lrc junto al audio.
 - Si no existe una versión sincronizada compatible en LRCLIB, se conserva el texto sin sincronizar. No se generan tiempos artificiales.
 

@@ -56,6 +56,7 @@ internal fun isVisibleMusicProvider(provider: JSONObject): Boolean = provider.op
     val results by vm.tracks.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val canRetry by vm.canRetry.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val title by vm.detailTitle.collectAsStateWithLifecycle()
     val detailKind by vm.detailKind.collectAsStateWithLifecycle()
@@ -177,7 +178,9 @@ internal fun isVisibleMusicProvider(provider: JSONObject): Boolean = provider.op
             }
         }
         if (provider == null) item { Text("La búsqueda no está disponible por ahora.", Modifier.padding(vertical = 16.dp), color = foreground.copy(.7f)) }
-        if (message.isNotBlank()) item { RMusicNotice(message) }
+        if (message.isNotBlank()) item {
+            Column { RMusicNotice(message); if (canRetry) TextButton(vm::retry) { Text("Reintentar") } }
+        }
         if (visibleResults.isNotEmpty()) item {
             if (songQueue.isNotEmpty() && selecting) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

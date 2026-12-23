@@ -74,11 +74,18 @@ internal class LyricsFeed(private val context: Context, private val player: Play
             val automatic = com.rmusic.player.settingsPreferences(context).getBoolean("automatic_lyrics", true)
             if (!automatic || song.title.isBlank()) return show(LyricsWidgets.Lines(note = "Sin letra para esta canción"))
             loader.execute {
-                val found = runCatching { LyricsRepository.find(song) }.getOrNull()
+                val found = runCatching { LyricsRepository.findOnline(song) }.getOrNull()
                 if (found != null && (found.lines.isNotEmpty() || found.plain.isNotBlank())) cache.save(id, found)
                 handler.post { if (songId == id) apply(found ?: Lyrics()) }
             }
         }
+    }
+
+    /** Lyrics that could not be looked for without a connection are looked for now. */
+    fun connectionRestored() {
+        if (lyrics?.unreachable != true) return
+        songId = null
+        onSong()
     }
 
     /** Play / pause: the ticker runs only while the music plays. */
@@ -102,7 +109,7 @@ internal class LyricsFeed(private val context: Context, private val player: Play
                 show(LyricsWidgets.Lines(current = lines.take(2).joinToString("\n"), next = lines.getOrNull(2).orEmpty(),
                     note = "Letra sin sincronizar"))
             }
-            else -> show(LyricsWidgets.Lines(note = "Sin letra para esta canción"))
+            else -> show(LyricsWidgets.Lines(note = if (found.unreachable) "Letra pendiente de conexión" else "Sin letra para esta canción"))
         }
     }
 

@@ -72,6 +72,32 @@ class OnlineTrackCacheTest {
         assertFalse(session.partial.exists())
     }
 
+    @Test fun aSongWaitsForTheNetworkAndGoesOnWithTheSameFile() {
+        val bytes = ByteArray(96 * 1024 + 5) { (it * 13 % 251).toByte() }
+        val breakAt = 20_011
+        val session = OnlineTrackCache.Session(File(directory, "outage.audio"))
+        val opens = CopyOnWriteArrayList<DataSpec>()
+        val resolutions = AtomicInteger()
+        val sources = AtomicInteger()
+        val checks = AtomicInteger()
+        val original = OnlineTrackCache.offline
+        // The network is lost with the first interruption and is back at the third look.
+        OnlineTrackCache.offline = { sources.get() > 0 && checks.incrementAndGet() < 3 }
+        try {
+            OnlineTrackCache.download(session, {
+                resolutions.incrementAndGet()
+                stream
+            }) { ByteSource(bytes, opens, if (sources.getAndIncrement() == 0) breakAt else null) }
+        } finally { OnlineTrackCache.offline = original }
+
+        assertNull(session.error)
+        assertTrue(session.finished)
+        assertTrue("It did not wait for the network", checks.get() >= 3)
+        assertEquals(1, resolutions.get())
+        assertEquals(listOf(0L, breakAt.toLong()), opens.map { it.position })
+        assertArrayEquals(bytes, session.completeFile().readBytes())
+    }
+
     @Test fun forbiddenResponseClosesBeforeRenewingAndResumesTheSavedPrefix() {
         val bytes = ByteArray(96 * 1024 + 13) { (it * 17 % 251).toByte() }
         val breakAt = 8_123

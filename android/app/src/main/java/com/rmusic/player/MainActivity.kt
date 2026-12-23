@@ -109,6 +109,11 @@ class MainActivity : ComponentActivity() {
             .minByOrNull { it.refreshRate }?.refreshRate ?: 0f else 0f
         window.attributes = window.attributes.apply { preferredRefreshRate = rate }
     }
+    override fun onStart() {
+        super.onStart()
+        // Android can block the network of an app in the background: what failed there is tried again now.
+        com.rmusic.player.engine.NetworkMonitor.recheck()
+    }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applyRefreshPreference(playbackUiActive)
@@ -208,7 +213,9 @@ private fun RMusicContent(vm: LibraryViewModel = viewModel()) {
     var ambientBackground by remember(context) { mutableStateOf(AmbientBackgroundStore.read(context)) }
     val pcAccent = Color(0xFF6D8DFF)
     val fallbackAccent = state.currentSong?.let(::songColor) ?: pcAccent
-    LaunchedEffect(state.currentSong?.artworkUri, appSettings.dynamicColor, appSettings.blur) {
+    // Counts the reconnections: a cover or a video that failed without a connection is asked for again.
+    val network by com.rmusic.player.engine.NetworkMonitor.restored.collectAsStateWithLifecycle()
+    LaunchedEffect(state.currentSong?.artworkUri, appSettings.dynamicColor, appSettings.blur, network) {
         val artwork = state.currentSong?.artworkUri ?: return@LaunchedEffect
         if (!appSettings.dynamicColor && !appSettings.blur) return@LaunchedEffect
         if (ambientBackground?.source == artwork.toString() && ambientBackground?.artwork != null) return@LaunchedEffect
@@ -555,7 +562,8 @@ private fun FullPlayer(song: Song, state: LibraryState, vm: LibraryViewModel, ac
     var videoOn by remember(song.id) { mutableStateOf(false) }
     var videoReady by remember(song.id) { mutableStateOf(false) }
     var videoFullscreen by remember(song.id) { mutableStateOf(false) }
-    LaunchedEffect(song.id) { videoIds = MusicVideoFinder.find(song.title, song.artist, song.duration) }
+    val network by com.rmusic.player.engine.NetworkMonitor.restored.collectAsStateWithLifecycle()
+    LaunchedEffect(song.id, network) { if (videoIds.isEmpty()) videoIds = MusicVideoFinder.find(song.title, song.artist, song.duration) }
     // Canvas: in Audio mode the clip fills the screen behind the controls, and once it really plays
     // it takes the place of the big cover (a small one stays next to the title).
     val settings = LocalRMusicSettings.current

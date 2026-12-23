@@ -16,8 +16,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.work.*
 import com.rmusic.player.engine.MusicEngine
+import com.rmusic.player.engine.NetworkMonitor
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -52,8 +54,27 @@ internal class ExtensionMusicViewModel(app: Application) : AndroidViewModel(app)
         if (returnHome) openedFromHome = false
         return returnHome
     }
+    // The search or the album that failed on screen: repeated by itself when the connection comes
+    // back, or by the user. Anything else the user does on this screen forgets it.
+    private var failedRequest: (() -> Unit)? = null
+    val canRetry = MutableStateFlow(false)
+    private fun forgetFailure() { failedRequest = null; canRetry.value = false }
+    /** [network]: the connection the request started with. If it came back meanwhile, nobody else would retry. */
+    private fun rememberFailure(network: Int, request: () -> Unit) {
+        failedRequest = request; canRetry.value = true
+        if (NetworkMonitor.restored.value != network) viewModelScope.launch { delay(1_000); if (failedRequest === request) retry() }
+    }
+    fun retry() {
+        val request = failedRequest ?: return
+        forgetFailure()
+        request()
+    }
+    /** Blames the connection only when the phone really has none. */
+    private fun failureMessage(what: String) = if (NetworkMonitor.connected) "$what Inténtalo de nuevo en un momento."
+        else "No hay conexión a internet. Se volverá a intentar solo cuando vuelva."
     fun back() {
         searching?.cancel()
+        forgetFailure()
         requestId = java.util.UUID.randomUUID().toString()
         if (history.isNotEmpty()) { val previous = history.removeAt(history.lastIndex); detailTitle.value = previous.first; detailKind.value = previous.second; tracks.value = previous.third }
         busy.value = false; message.value = ""
@@ -61,10 +82,15 @@ internal class ExtensionMusicViewModel(app: Application) : AndroidViewModel(app)
     fun open(item: JSONObject) {
         val kind = DownloadSearch.kind(item)
         if (kind == "track") return
-        searching?.cancel()
-        val token = java.util.UUID.randomUUID().toString(); requestId = token
         history.add(Triple(detailTitle.value, detailKind.value, tracks.value))
         detailTitle.value = item.optString("name"); detailKind.value = kind; tracks.value = emptyList()
+        loadDetails(item, kind)
+    }
+    private fun loadDetails(item: JSONObject, kind: String) {
+        searching?.cancel()
+        forgetFailure()
+        val network = NetworkMonitor.restored.value
+        val token = java.util.UUID.randomUUID().toString(); requestId = token
         searching = viewModelScope.launch {
             busy.value = true; message.value = ""
             try {
@@ -75,7 +101,12 @@ internal class ExtensionMusicViewModel(app: Application) : AndroidViewModel(app)
                 }
                 if (tracks.value.isEmpty()) message.value = "No se encontró contenido para este resultado."
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { if (requestId == token) message.value = "No se pudo abrir este resultado. Revisa tu conexión e inténtalo de nuevo." }
+            catch (_: Exception) {
+                if (requestId == token) {
+                    message.value = failureMessage("No se pudo abrir este resultado.")
+                    rememberFailure(network) { loadDetails(item, kind) }
+                }
+            }
             finally { if (requestId == token) busy.value = false }
         }
     }
@@ -100,6 +131,8 @@ internal class ExtensionMusicViewModel(app: Application) : AndroidViewModel(app)
         reload()
         // Search results, albums and playlists: the first songs get their link before they are tapped.
         viewModelScope.launch { tracks.collect { com.rmusic.player.playback.OnlineQueue.warmLinks(getApplication(), selected.value, it) } }
+        NetworkMonitor.start(app)
+        viewModelScope.launch { NetworkMonitor.restored.drop(1).collect { retry() } }
         viewModelScope.launch { work.getWorkInfosByTagFlow("extension-download").collect { allJobs = it; updateVisibleJobs() } }
     }
     fun reload(preferDefault: Boolean = false) {
@@ -110,6 +143,7 @@ internal class ExtensionMusicViewModel(app: Application) : AndroidViewModel(app)
     fun select(id: String) {
         openedFromHome = false
         searching?.cancel()
+        forgetFailure()
         hasSearched.value = false; message.value = ""
         selected.value = id; tracks.value = emptyList(); busy.value = false; history.clear(); detailTitle.value = ""; detailKind.value = ""; requestId = java.util.UUID.randomUUID().toString()
     }
@@ -124,14 +158,20 @@ internal class ExtensionMusicViewModel(app: Application) : AndroidViewModel(app)
         val provider = selected.value
         val searchFilter = resolved.takeIf { it != "all" }
         val searchKey = "$provider|$resolved|${query.trim().lowercase(java.util.Locale.ROOT)}"
-        requestId = java.util.UUID.randomUUID().toString()
-        val currentRequest = requestId
         val now = android.os.SystemClock.elapsedRealtime()
         searchCache[searchKey]?.takeIf { now - it.savedAt < SEARCH_CACHE_TTL_MS }?.let { cached ->
             tracks.value = cached.items
             if (cached.items.isEmpty()) message.value = "No se encontraron resultados."
             return
         }
+        runSearch(query, searchFilter, searchKey)
+    }
+    private fun runSearch(query: String, searchFilter: String?, searchKey: String) {
+        searching?.cancel()
+        forgetFailure()
+        val network = NetworkMonitor.restored.value
+        val currentRequest = java.util.UUID.randomUUID().toString()
+        requestId = currentRequest
         searching = viewModelScope.launch {
             busy.value = true; message.value = ""
             try {
@@ -144,7 +184,12 @@ internal class ExtensionMusicViewModel(app: Application) : AndroidViewModel(app)
                 while (searchCache.size > MAX_CACHED_SEARCHES) searchCache.remove(searchCache.entries.first().key)
                 if (found.isEmpty()) message.value = "No se encontraron resultados."
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { if (currentRequest == requestId) message.value = "No se pudo buscar música. Revisa tu conexión e inténtalo de nuevo." }
+            catch (_: Exception) {
+                if (currentRequest == requestId) {
+                    message.value = failureMessage("No se pudo buscar música.")
+                    rememberFailure(network) { runSearch(query, searchFilter, searchKey) }
+                }
+            }
             finally { if (currentRequest == requestId) busy.value = false }
         }
     }

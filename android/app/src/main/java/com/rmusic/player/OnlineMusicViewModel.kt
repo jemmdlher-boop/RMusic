@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rmusic.player.engine.MusicEngine
+import com.rmusic.player.engine.NetworkMonitor
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,36 +23,51 @@ internal class OnlineMusicViewModel(app: Application) : AndroidViewModel(app) {
     private var lastProvider = ""
     private var lastArtist = ""
 
-    // When Home failed for lack of connection, it reloads by itself as soon as a network is back.
-    private val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
-    private val networkCallback = object : android.net.ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: android.net.Network) {
-            viewModelScope.launch {
-                if (notice.value.isNotBlank() && !loading.value && lastProvider.isNotBlank()) {
-                    delay(800) // Let the new network finish coming up.
-                    load(lastProvider, lastArtist, force = true)
-                }
+    // When Home fails it reloads by itself: each time the connection comes back (NetworkMonitor), and
+    // a few more times, further and further apart, while there is a network but nothing answers yet.
+    private var failed = false
+    private var retries = 0
+    private var retryJob: Job? = null
+    init {
+        NetworkMonitor.start(app)
+        viewModelScope.launch {
+            NetworkMonitor.restored.drop(1).collect {
+                retries = 0
+                // A load still in progress decides when it ends: if it fails, it is repeated shortly after.
+                if (failed && !loading.value) reload()
             }
         }
     }
-    init {
-        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+
+    private fun reload() { if (lastProvider.isNotBlank()) load(lastProvider, lastArtist, force = true) }
+
+    private fun loadFailed() {
+        failed = true
+        // Nothing to try without a network; its return starts the reload.
+        if (NetworkMonitor.offline) return
+        val wait = RETRY_DELAYS_MS.getOrNull(retries++) ?: return
+        retryJob = viewModelScope.launch { delay(wait); if (failed && !loading.value) reload() }
     }
 
     fun load(provider: String, artist: String = "", force: Boolean = false) {
         val key = "$provider:$artist"
-        if (!force && feedKey == key && (loading.value || android.os.SystemClock.elapsedRealtime() - loadedAt < 300_000L)) return
+        if (!force && feedKey == key && !failed && (loading.value || android.os.SystemClock.elapsedRealtime() - loadedAt < 300_000L)) return
+        // A reload keeps what is on screen until its replacement arrives, so losing the connection
+        // never empties a Home that had already loaded.
+        if (provider != lastProvider) sections.value = emptyList()
         feedKey = key
         lastProvider = provider; lastArtist = artist
-        feedJob?.cancel()
+        feedJob?.cancel(); retryJob?.cancel()
+        failed = false
         // The first Home request is started at launch (MusicEngine.prefetchHomeFeed): adopt it.
         // A blank provider is the screen's first, empty state: it must not use up the prefetched feed.
         val prefetched = if (force || provider.isBlank()) null else MusicEngine.takePrefetchedHomeFeed()
-        sections.value = emptyList(); notice.value = ""; loading.value = provider.isNotBlank()
+        if (sections.value.isEmpty()) notice.value = ""
+        loading.value = provider.isNotBlank()
         if (provider.isBlank()) return
         val job = viewModelScope.launch {
             try {
-                val content = withContext(Dispatchers.IO) {
+                val (content, complete) = withContext(Dispatchers.IO) {
                     // The listener's own shelves (PersonalMix) load alongside Spotify's Home.
                     val personal = async { runCatching { PersonalMix.sections(getApplication()) }.getOrDefault(emptyList()) }
                     val feed = runCatching { prefetched?.get() }.getOrNull()
@@ -68,34 +85,47 @@ internal class OnlineMusicViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val general = if (shelves.isNotEmpty() || artist.isBlank()) shelves.take(12) else {
                         ensureActive()
-                        val results = MusicEngine.search(getApplication(), artist, null, 12)
+                        val results = runCatching { MusicEngine.search(getApplication(), artist, null, 12) }.getOrDefault(emptyList())
                         if (results.isEmpty()) emptyList() else listOf(HomeFeedSection("Explora · $artist", results))
                     }
-                    personal.await() + general
+                    // The listener's own shelves can come from memory while the catalog does not answer.
+                    personal.await() + general to (feed != null)
                 }
                 ensureActive()
-                sections.value = content
+                if (content.isNotEmpty() && (complete || sections.value.isEmpty())) sections.value = content
                 // The featured song and the first visible ones of each shelf start in under two seconds.
                 com.rmusic.player.playback.OnlineQueue.warmLinks(getApplication(), provider, content.flatMap { it.items.take(2) })
-                loadedAt = android.os.SystemClock.elapsedRealtime()
-                if (content.isEmpty()) notice.value = "No se pudo cargar Inicio. Revisa tu conexión e inténtalo de nuevo."
+                if (complete && content.isNotEmpty()) {
+                    loadedAt = android.os.SystemClock.elapsedRealtime()
+                    retries = 0
+                    notice.value = ""
+                } else {
+                    notice.value = failureNotice()
+                    loadFailed()
+                }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { notice.value = "No se pudo cargar Inicio. Revisa tu conexión e inténtalo de nuevo." }
+            catch (_: Exception) { notice.value = failureNotice(); loadFailed() }
         }
         feedJob = job
         job.invokeOnCompletion { if (feedJob === job) loading.value = false }
     }
 
+    /** Blames the connection only when the phone really has none. */
+    private fun failureNotice() = if (NetworkMonitor.connected) "No se pudo cargar Inicio. Inténtalo de nuevo en un momento."
+        else "No hay conexión a internet. Inicio se actualizará solo cuando vuelva."
+
     /** Home again from scratch, e.g. after the listener chose their favorite artists. */
-    fun refresh() { if (lastProvider.isNotBlank()) load(lastProvider, lastArtist, force = true) }
+    fun refresh() {
+        sections.value = emptyList()
+        retries = 0
+        reload()
+    }
 
     fun play(source: String, track: JSONObject, ready: (com.rmusic.player.data.Song) -> Unit) {
         ready(com.rmusic.player.playback.OnlineQueue.song(source, track))
     }
 
-    override fun onCleared() {
-        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
-        super.onCleared()
+    private companion object {
+        val RETRY_DELAYS_MS = longArrayOf(2_000L, 5_000L, 15_000L, 30_000L, 60_000L)
     }
-
 }

@@ -15,6 +15,8 @@ import com.rmusic.player.data.Song
 import com.rmusic.player.data.SortMode
 import com.rmusic.player.data.CloudSync
 import com.rmusic.player.data.RemotePlayback
+import com.rmusic.player.engine.NetworkMonitor
+import com.rmusic.player.engine.NoConnectionException
 import com.rmusic.player.playback.PlayerController
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,6 +123,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private var onlineQueueJob: kotlinx.coroutines.Job? = null
     private var observingLibrary = false
     private var artworkRecoveryJob: kotlinx.coroutines.Job? = null
+    /** Some covers of downloaded songs could not be looked for without a connection. */
+    private var artworkWaiting = false
     private val libraryObserver: android.database.ContentObserver = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             libraryRefreshJob?.cancel()
@@ -140,6 +145,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         viewModelScope.launch { RokuCast.state.collect { applyCastState(it) } }
+        // The connection came back: what the last attempt could not reach is asked for again.
+        viewModelScope.launch {
+            NetworkMonitor.restored.drop(1).collect {
+                val state = _state.value
+                if (state.lyrics.unreachable) state.currentSong?.let(::requestLyrics)
+                if (artworkWaiting) recoverDownloadArtwork(state.songs)
+            }
+        }
         // The TV reports every few seconds; the progress bar moves smoothly in between.
         viewModelScope.launch { while (true) { delay(500); if (casting) applyCastState(RokuCast.state.value) } }
         viewModelScope.launch(Dispatchers.IO) { com.rmusic.player.data.LegacyAccountCleanup.run(getApplication()) }
@@ -211,6 +224,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private fun recoverDownloadArtwork(songs: List<Song>) {
         if (artworkRecoveryJob?.isActive == true) return
         artworkRecoveryJob = viewModelScope.launch {
+            var online = true
             // Recovering a library can find many downloaded covers. Do all IO
             // first, then publish one state change instead of redrawing every
             // list once per recovered image.
@@ -224,9 +238,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                             DownloadArtwork.cached(context, song.title, song.artist, song.album) != null
                         ) continue
                         val recovered = try {
-                            DownloadArtwork.recover(context, song)
+                            DownloadArtwork.recover(context, song, online)
                         } catch (error: kotlinx.coroutines.CancellationException) {
                             throw error
+                        } catch (_: NoConnectionException) {
+                            // The rest of the songs only look inside their own file.
+                            online = false
+                            null
                         } catch (_: Exception) {
                             null
                         }
@@ -234,6 +252,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
             }
+            artworkWaiting = !online
             if (recoveredById.isEmpty()) return@launch
             val previous = _state.value
             _state.value = previous.copy(
@@ -532,10 +551,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                     val saved = withContext(Dispatchers.IO) { lyricsCache.load(song.id) }
                     if (saved?.lines?.isNotEmpty() == true) return@withPermit
                     lyricsAttempts[song.id] = System.currentTimeMillis()
-                    val found = withContext(Dispatchers.IO) {
-                        val local = LyricsRepository.find(song)
-                        local
-                    }
+                    val found = withContext(Dispatchers.IO) { LyricsRepository.findOnline(song) }
+                    // Without an answer the hour of waiting does not count.
+                    if (found.unreachable) lyricsAttempts.remove(song.id)
                     val result = if (found.lines.isNotEmpty() || found.plain.isNotBlank()) found else saved ?: found
                     withContext(Dispatchers.IO) { lyricsCache.save(song.id, result) }
                     if (lyricsSongId == song.id) {
@@ -557,15 +575,18 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 lyricsSlots.withPermit {
-                    val synchronized = withContext(Dispatchers.IO) {
-                        LyricsRepository.find(song).takeIf { it.lines.isNotEmpty() }
-                    }
+                    val found = withContext(Dispatchers.IO) { LyricsRepository.findOnline(song) }
+                    val synchronized = found.takeIf { it.lines.isNotEmpty() }
                     if (synchronized != null) {
                         withContext(Dispatchers.IO) { lyricsCache.save(song.id, synchronized) }
                         if (lyricsSongId == song.id) _state.value = _state.value.copy(lyrics = synchronized)
                     } else if (lyricsSongId == song.id) {
                         _state.value = _state.value.copy(
-                            lyrics = _state.value.lyrics.copy(message = "No hay letra sincronizada disponible para esta canción.")
+                            lyrics = _state.value.lyrics.copy(message = when {
+                                !found.unreachable -> "No hay letra sincronizada disponible para esta canción."
+                                NetworkMonitor.connected -> "El servicio de letras no responde. Inténtalo en unos minutos."
+                                else -> "Sin conexión. Inténtalo cuando vuelva."
+                            })
                         )
                     }
                 }

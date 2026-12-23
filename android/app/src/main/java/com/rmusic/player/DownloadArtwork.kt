@@ -7,6 +7,8 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.rmusic.player.data.Song
 import com.rmusic.player.engine.MusicEngine
+import com.rmusic.player.engine.NetworkMonitor
+import com.rmusic.player.engine.NoConnectionException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
@@ -104,12 +106,16 @@ internal object DownloadArtwork {
     }
 
     private fun normalized(text: String) = text.lowercase(java.util.Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
-    suspend fun recover(context: Context, song: Song): Uri? {
+    /**
+     * The cover of a downloaded song: the one inside the file or, when [online], the catalog's. A
+     * search that ends without one is repeated the next day; one that could not reach the catalog
+     * throws [NoConnectionException] and does not count.
+     */
+    suspend fun recover(context: Context, song: Song, online: Boolean = true): Uri? {
         cached(context, song.title, song.artist, song.album)?.let { return it }
         val prefs = context.getSharedPreferences("artwork_attempts", Context.MODE_PRIVATE)
         val id = key(song.title, song.artist, song.album)
         if (System.currentTimeMillis() - prefs.getLong(id, 0) < 24 * 60 * 60 * 1000L) return null
-        prefs.edit().putLong(id, System.currentTimeMillis()).apply()
         val track = JSONObject().put("name", song.title).put("artists", song.artist).put("album_name", song.album)
         val embedded = runCatching {
             val retriever = MediaMetadataRetriever()
@@ -117,7 +123,10 @@ internal object DownloadArtwork {
         }.getOrNull()
         if (embedded != null) runCatching { save(context, track, embedded) }.getOrNull()?.let { return Uri.fromFile(it) }
         currentCoroutineContext().ensureActive()
-        val matches = runCatching { MusicEngine.search(context, "${song.title} ${song.artist}", "tracks", 10) }.getOrDefault(emptyList())
+        if (!online) return null
+        val matches = try { MusicEngine.search(context, "${song.title} ${song.artist}", "tracks", 10) }
+            catch (error: NoConnectionException) { throw error }
+            catch (_: Exception) { emptyList() }
         currentCoroutineContext().ensureActive()
         val candidate = matches.firstOrNull {
             DownloadSearch.kind(it) == "track" && normalized(it.optString("name")) == normalized(song.title) &&
@@ -128,6 +137,7 @@ internal object DownloadArtwork {
             track.put("cover_url", coverUrl(candidate))
             prepare(context, track, null)?.let { return Uri.fromFile(it) }
         }
+        if (!NetworkMonitor.offline) prefs.edit().putLong(id, System.currentTimeMillis()).apply()
         return null
     }
 }

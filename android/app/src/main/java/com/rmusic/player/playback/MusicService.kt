@@ -10,6 +10,11 @@ import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.rmusic.player.engine.NetworkMonitor
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MusicService : MediaSessionService() {
@@ -17,7 +22,13 @@ class MusicService : MediaSessionService() {
         const val LOG_TAG = "RMusicOnline"
         // A song that is skipped within this time is not worth resolving the next one for.
         const val PREFETCH_DELAY_MS = 1_200L
+        // After a short outage the music goes on by itself. After a long one the song is only left
+        // ready to play: nobody expects sound hours later.
+        const val AUTO_RESUME_MS = 10L * 60L * 1000L
+        // While there is a network but nothing answers yet, without waiting for Android's signal.
+        val OUTAGE_RETRY_MS = longArrayOf(3_000L, 8_000L, 20_000L, 45_000L, 90_000L)
     }
+    private val scope = MainScope()
     private var session: MediaSession? = null
     /** Keeps the "Letra" home screen widget on the line that is sung. */
     private var lyricsFeed: com.rmusic.player.widget.LyricsFeed? = null
@@ -63,9 +74,17 @@ class MusicService : MediaSessionService() {
             )
             setHandleAudioBecomingNoisy(true)
         }
-        player.addListener(object : androidx.media3.common.Player.Listener {
+        val recovery = object : androidx.media3.common.Player.Listener {
             private var currentId: String? = null
             private var attempts = 0
+            private var retries = 0
+            // True from our own retry until it starts loading, to tell it from the user pressing play.
+            private var retrying = false
+            private var idle = true
+            // When the song stopped for lack of connection; 0 when it is not waiting for it.
+            private var outageSince = 0L
+            private var outageRetries = 0
+            private val outageRetry = Runnable { resumeAfterOutage() }
             private val prefetchUpcoming = Runnable {
                 // The queue may have changed during the delay, so ask the player what plays next now.
                 runCatching {
@@ -85,8 +104,7 @@ class MusicService : MediaSessionService() {
                 lyricsFeed?.onSong()
                 if (item?.mediaId != currentId) {
                     currentId = item?.mediaId
-                    attempts = 0
-                    OnlineQueue.clearRecovery()
+                    startOver()
                 }
                 // Resolve the following song while this one plays, so an automatic advance or a skip
                 // finds it ready. The short delay keeps rapid skipping from resolving songs nobody hears.
@@ -98,17 +116,81 @@ class MusicService : MediaSessionService() {
                 val item = player.currentMediaItem ?: return
                 val uri = item.localConfiguration?.uri ?: return
                 Log.e(LOG_TAG, "Media3 falló en ${player.currentPosition} ms; uri=$uri", error)
-                if (uri.scheme != "rmusic-online" || attempts >= 3 || !player.playWhenReady) return
+                if (uri.scheme != "rmusic-online") return
+                // Without connection the song and its link are not at fault: rejecting them would use up
+                // every candidate, and the song would keep failing after the connection came back.
+                val unreachable = OnlinePlaybackRecovery.isConnectionFailure(error)
+                if (NetworkMonitor.offline || unreachable && (!NetworkMonitor.connected || attempts >= 3)) return waitForConnection()
+                if (attempts >= 3) {
+                    // The next time the user plays it, it starts from the first candidate again.
+                    OnlineQueue.clearRecovery()
+                    return
+                }
+                if (!player.playWhenReady) return
                 attempts++
-                // A decoder, range, or connection error can leave a completed-looking
-                // temporary file behind. Never retry that same cache entry: discard it,
-                // advance the provider candidate, and resolve a fresh stream.
-                OnlineQueue.discard(this@MusicService, uri)
-                OnlineQueue.reject(uri)
+                // A decoder or range error can leave a completed-looking temporary file
+                // behind. Never retry that same cache entry: discard it, advance the
+                // provider candidate, and resolve a fresh stream. The first time nothing
+                // answered, the same candidate gets another chance.
+                if (!unreachable || attempts > 1) {
+                    OnlineQueue.discard(this@MusicService, uri)
+                    OnlineQueue.reject(uri)
+                }
                 retry(item, player.currentPosition)
             }
 
+            private fun startOver() {
+                attempts = 0
+                outageSince = 0L
+                outageRetries = 0
+                mainHandler.removeCallbacks(outageRetry)
+                OnlineQueue.clearRecovery()
+            }
+
+            private fun waitForConnection() {
+                if (outageSince == 0L) outageSince = android.os.SystemClock.elapsedRealtime()
+                mainHandler.removeCallbacks(outageRetry)
+                // Without any network only its return can help (see connectionRestored).
+                if (NetworkMonitor.offline) return
+                OUTAGE_RETRY_MS.getOrNull(outageRetries++)?.let { mainHandler.postDelayed(outageRetry, it) }
+            }
+
+            fun connectionRestored() {
+                outageRetries = 0
+                resumeAfterOutage()
+                if (!player.playWhenReady) return
+                // What was going to play next could not be prepared either.
+                mainHandler.removeCallbacks(prefetchUpcoming)
+                mainHandler.postDelayed(prefetchUpcoming, PREFETCH_DELAY_MS)
+            }
+
+            /** The song that stopped goes on from the same second, on its same link and format. */
+            private fun resumeAfterOutage() {
+                mainHandler.removeCallbacks(outageRetry)
+                if (outageSince == 0L || player.playerError == null) return
+                val item = player.currentMediaItem ?: return
+                val soon = android.os.SystemClock.elapsedRealtime() - outageSince < AUTO_RESUME_MS
+                if (!soon) player.pause()
+                attempts = 0
+                OnlineQueue.clearRecovery()
+                Log.i(LOG_TAG, "Vuelve la conexión: la canción sigue en ${player.currentPosition} ms")
+                retry(item, player.currentPosition, play = player.playWhenReady)
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
+                when (state) {
+                    androidx.media3.common.Player.STATE_IDLE -> idle = true
+                    androidx.media3.common.Player.STATE_BUFFERING -> {
+                        // Play pressed on a song that had stopped: it gets all its attempts again.
+                        if (idle && !retrying) startOver()
+                        idle = false
+                        retrying = false
+                    }
+                    androidx.media3.common.Player.STATE_READY -> {
+                        outageSince = 0L
+                        outageRetries = 0
+                    }
+                }
                 if (state != androidx.media3.common.Player.STATE_ENDED || !player.playWhenReady || attempts >= 3) return
                 val item = player.currentMediaItem ?: return
                 val uri = item.localConfiguration?.uri ?: return
@@ -124,7 +206,7 @@ class MusicService : MediaSessionService() {
                 retry(item, position)
             }
 
-            private fun retry(item: androidx.media3.common.MediaItem, position: Long) {
+            private fun retry(item: androidx.media3.common.MediaItem, position: Long, play: Boolean = true) {
                 val index = player.currentMediaItemIndex
                 // A different URI makes Media3 build a new source and extractor. Reusing the old one
                 // keeps the previous file's index, and another format read with it is "malformed".
@@ -133,14 +215,23 @@ class MusicService : MediaSessionService() {
                     uri.queryParameterNames.filter { it != "rmusic_retry" }.forEach { name ->
                         uri.getQueryParameters(name).forEach { appendQueryParameter(name, it) }
                     }
-                    appendQueryParameter("rmusic_retry", attempts.toString())
+                    appendQueryParameter("rmusic_retry", (++retries).toString())
                 }.build()
                 player.replaceMediaItem(index, item.buildUpon().setUri(fresh).build())
                 player.seekTo(index, position)
+                retrying = true
                 player.prepare()
-                player.play()
+                if (play) player.play()
             }
-        })
+        }
+        player.addListener(recovery)
+        scope.launch {
+            NetworkMonitor.restored.drop(1).collect {
+                recovery.connectionRestored()
+                lyricsFeed?.connectionRestored()
+                com.rmusic.player.widget.MusicWidgets.connectionRestored(this@MusicService)
+            }
+        }
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         val sessionBuilder = MediaSession.Builder(this, player)
         if (launchIntent != null) {
@@ -186,6 +277,7 @@ class MusicService : MediaSessionService() {
         // The widgets keep the last song but their buttons now open the app.
         runCatching { publishWidget(active = false) }
         lyricsFeed?.stop()
+        scope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         session?.run { player.release(); release() }
         session = null

@@ -57,6 +57,10 @@ internal object SpotifyWeb {
     private val lock = Any()
     @Volatile private var session: Session? = null
 
+    /** The last time the session could not be opened for lack of connection, and with which network. */
+    private class Outage(val error: NoConnectionException, val at: Long, val network: Int)
+    private var outage: Outage? = null
+
     // ---------------------------------------------------------------- session
 
     private fun loadSession(context: Context): Session {
@@ -144,21 +148,46 @@ internal object SpotifyWeb {
      * Spotify refuses that (stale cookies, a rotated web player), the whole session starts over:
      * page, cookies, token and client token. A broken session is never kept, in memory or saved,
      * so one refusal can no longer leave every screen failing until the app's data is cleared.
+     *
+     * Without connection nobody refused anything: the saved session stays as it is. The token lasts
+     * about an hour, so after a long time offline it has always expired, and throwing the session
+     * away then made the return of the connection as slow and fragile as a first start.
+     *
+     * [refused]: the session Spotify just turned down. Several requests are usually refused together
+     * (after changing networks, for example); the first one opens the new session for all of them.
      */
-    private fun ensureSession(context: Context, forceNew: Boolean = false): Session = synchronized(lock) {
-        val saved = if (forceNew) null else loadSession(context)
+    private fun ensureSession(context: Context, refused: Session? = null): Session {
+        val asked = android.os.SystemClock.elapsedRealtime()
+        return synchronized(lock) {
+            // Home asks for many things at once. Those that waited here while another one found out
+            // that there is no connection share its answer instead of each waiting for its own.
+            outage?.let { if (it.at >= asked && it.network == NetworkMonitor.restored.value) throw NoConnectionException("open.spotify.com", it.error) }
+            val network = NetworkMonitor.restored.value
+            try {
+                openSession(context, refused).also { outage = null }
+            } catch (error: NoConnectionException) {
+                outage = Outage(error, android.os.SystemClock.elapsedRealtime(), network)
+                throw error
+            }
+        }
+    }
+
+    private fun openSession(context: Context, refused: Session?): Session {
+        val saved = loadSession(context).takeIf { it !== refused }
         if (saved != null && saved.ready()) return saved
         val started = android.os.SystemClock.elapsedRealtime()
         if (saved != null) {
             try {
                 return renew(context, saved).also { Log.i(TAG, "Sesión de Spotify renovada en ${android.os.SystemClock.elapsedRealtime() - started} ms") }
+            } catch (error: NoConnectionException) {
+                throw error
             } catch (error: IOException) {
                 Log.w(TAG, "No se pudo renovar la sesión de Spotify (${error.message}); se abre una nueva")
             }
         }
         session = null
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(SESSION_KEY).apply()
-        renew(context, Session()).also { Log.i(TAG, "Sesión de Spotify nueva en ${android.os.SystemClock.elapsedRealtime() - started} ms") }
+        return renew(context, Session()).also { Log.i(TAG, "Sesión de Spotify nueva en ${android.os.SystemClock.elapsedRealtime() - started} ms") }
     }
 
     /** Fills what [base] lacks on a copy; the shared session only changes once everything worked. */
@@ -182,9 +211,9 @@ internal object SpotifyWeb {
     }
 
     private fun query(context: Context, operation: String, hash: String, variables: JSONObject): JSONObject {
-        var attempt = 0
+        var refusedSession: Session? = null
         while (true) {
-            val current = ensureSession(context, forceNew = attempt > 0)
+            val current = ensureSession(context, refusedSession)
             val payload = JSONObject().put("variables", variables).put("operationName", operation)
                 .put("extensions", JSONObject().put("persistedQuery", JSONObject().put("version", 1).put("sha256Hash", hash)))
             val response = EngineHttp.post(QUERY_URL, payload.toString(), mapOf(
@@ -193,9 +222,9 @@ internal object SpotifyWeb {
                 "Accept" to "application/json", "Accept-Language" to acceptLanguage(), "User-Agent" to EngineHttp.BROWSER_UA))
             // A refused token (expired early, revoked, or a session from another network) means a new session.
             val refused = response.code == 401 || response.code == 403 || response.code == 400 && response.body.contains("token", true)
-            if (refused && attempt == 0) {
+            if (refused && refusedSession == null) {
                 Log.w(TAG, "Spotify rechazó la sesión (HTTP ${response.code}) en $operation; se abre una nueva")
-                attempt++
+                refusedSession = current
                 continue
             }
             if (!response.ok) {

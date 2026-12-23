@@ -97,6 +97,16 @@ internal object MusicWidgets {
         }
     }
 
+    /** The cover that could not be downloaded without a connection is asked for again. */
+    fun connectionRestored(context: Context) {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val online = prefs.getString("art_wanted", "").orEmpty().startsWith("http")
+        if (!online || artFile(app).isFile) return
+        prefs.edit().remove("art_uri").apply()
+        if (hasWidgets(app)) render(app)
+    }
+
     /** Redraws every RMusic widget from the saved state. */
     fun render(context: Context) {
         val app = context.applicationContext

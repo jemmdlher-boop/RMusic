@@ -13,6 +13,8 @@ import com.antonkarpenko.ffmpegkit.FFmpegKit
 import com.antonkarpenko.ffmpegkit.FFprobeKit
 import com.antonkarpenko.ffmpegkit.ReturnCode
 import com.rmusic.player.engine.MusicEngine
+import com.rmusic.player.engine.NetworkMonitor
+import com.rmusic.player.playback.OnlinePlaybackRecovery
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.io.File
@@ -21,6 +23,7 @@ import java.io.File
 class ExtensionDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val context = applicationContext
+        NetworkMonitor.start(context) // Android can start this job without opening the app.
         val provider = inputData.getString("provider") ?: return@withContext Result.failure()
         val track = JSONObject(inputData.getString("track") ?: return@withContext Result.failure())
         val root = File(context.noBackupFilesDir, "extension-downloads/$id").apply { mkdirs() }
@@ -31,7 +34,13 @@ class ExtensionDownloadWorker(context: Context, params: WorkerParameters) : Coro
                 return@withContext Result.success(workDataOf("status" to "Ya está en tu biblioteca", "percent" to 100))
             }
             val prefs = settingsPreferences(context)
-            if (prefs.getBoolean("native_download_service", true)) setForeground(downloadForeground(track))
+            if (prefs.getBoolean("native_download_service", true)) {
+                // Android 12+ refuses it when the job starts again in the background, such as after
+                // reconnecting; the song is then downloaded as an ordinary job.
+                try { setForeground(downloadForeground(track)) }
+                catch (e: CancellationException) { throw e }
+                catch (e: IllegalStateException) { android.util.Log.i("RMusicDownload", "Descarga sin notificación: ${e.message}") }
+            }
             setProgress(workDataOf("status" to "Descargando…"))
             // Songs saved before the album was known get it now, for the file's tags.
             if (track.optString("album_name").isBlank() || track.optString("artists").isBlank()) {
@@ -113,6 +122,10 @@ class ExtensionDownloadWorker(context: Context, params: WorkerParameters) : Coro
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // The connection dropped: the job goes back to the queue, which waits for a network.
+            if (runAttemptCount < MAX_RETRIES && (NetworkMonitor.offline || OnlinePlaybackRecovery.isConnectionFailure(e))) {
+                return@withContext Result.retry()
+            }
             if (settingsPreferences(context).getBoolean("export_failed_downloads", false)) {
                 runCatching { exportFailure(track, provider) }
             }
@@ -171,4 +184,5 @@ class ExtensionDownloadWorker(context: Context, params: WorkerParameters) : Coro
         }
     }
 
+    private companion object { const val MAX_RETRIES = 8 }
 }

@@ -1,6 +1,8 @@
 package com.rmusic.player
 
+import com.rmusic.player.engine.NetworkMonitor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -84,11 +86,27 @@ internal fun spotifyRendition(data: Any?, sizePx: Int): Any? {
  */
 @Composable internal fun rememberArtworkRequest(data: Any?, sizePx: Int): ImageRequest {
     val context = LocalContext.current
-    return remember(context, data, sizePx) {
+    // Reconnections counted when the image that failed was asked for; null while nothing failed.
+    var failedAt by remember(data, sizePx) { mutableStateOf<Int?>(null) }
+    var attempt by remember(data, sizePx) { mutableIntStateOf(0) }
+    failedAt?.let { network ->
+        // Coil gives up after one failure: once the connection is back, a new request asks again.
+        LaunchedEffect(data, sizePx, network) {
+            NetworkMonitor.restored.first { it != network }
+            failedAt = null
+            attempt++
+        }
+    }
+    return remember(context, data, sizePx, attempt) {
+        val online = data?.toString()?.startsWith("http") == true
+        var network = 0
         ImageRequest.Builder(context)
             .data(spotifyRendition(data, sizePx))
             .size(sizePx)
             .crossfade(false)
+            // Makes the new request differ from the failed one, without changing its place in the cache.
+            .apply { if (attempt > 0) setParameter("rmusic_retry", attempt, memoryCacheKey = null) }
+            .listener(onStart = { network = NetworkMonitor.restored.value }, onError = { _, _ -> if (online) failedAt = network })
             .build()
     }
 }

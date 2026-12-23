@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import androidx.media3.datasource.HttpDataSource
+import com.rmusic.player.engine.NetworkMonitor
 
 /** Streams into a temporary cache file while playback reads a safe prefix. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -33,6 +34,9 @@ internal object OnlineTrackCache {
     // can never be reused by the continuous streaming path.
     private const val CACHE_DIRECTORY = "online-audio-v6"
     private const val MAX_DOWNLOAD_RETRIES = 8
+    // A song whose saved audio runs out during an outage stays waiting this long and goes on by
+    // itself, without an error, when the connection returns.
+    private const val MAX_OUTAGE_WAIT_MS = 10L * 60L * 1000L
     private const val STARTUP_FALLBACK_BYTES = 96L * 1024L
     private const val STARTUP_MIN_BYTES = 48L * 1024L
     private const val STARTUP_MAX_BYTES = 384L * 1024L
@@ -78,6 +82,7 @@ internal object OnlineTrackCache {
     // Network sources of the transfer threads; tests replace them with offline ones.
     internal var blockSourceFactory: (OnlineStream) -> DataSource = { RangedHttpDataSource() }
     internal var continuousSourceFactory: (OnlineStream) -> DataSource = { ExtensionHttpDataSource() }
+    internal var offline: () -> Boolean = { NetworkMonitor.offline }
     // Cache housekeeping (listing and sorting the cache directory) must never sit between a tap
     // and the first byte of audio, so it runs on its own low-priority thread.
     private val housekeeping = ThreadPoolExecutor(
@@ -363,6 +368,14 @@ internal object OnlineTrackCache {
         fun awaitDownloadPermit(): Boolean = lock.withLock {
             while (shouldThrottleLocked() && !cancelled && error == null) changed.await()
             !cancelled && error == null
+        }
+
+        /** Waits while the phone has no network. False when it took too long or the song is not needed any more. */
+        fun awaitNetwork(limitMs: Long, offline: () -> Boolean): Boolean = lock.withLock {
+            val deadline = SystemClock.elapsedRealtime() + limitMs
+            while (offline() && !cancelled && error == null && SystemClock.elapsedRealtime() < deadline)
+                changed.await(500L, TimeUnit.MILLISECONDS)
+            !offline() && !cancelled && error == null
         }
 
         fun awaitPrefetchRecheck() = lock.withLock {
@@ -732,6 +745,18 @@ internal object OnlineTrackCache {
                             }
                             continue
                         }
+                        // Without a network nothing was refused: the retries are kept for when there is one.
+                        if (http == null && error !is InvalidAudio && offline()) {
+                            Log.i(LOG_TAG, "Sin red en ${session.written} bytes; se espera a que vuelva")
+                            if (session.awaitNetwork(MAX_OUTAGE_WAIT_MS, offline)) {
+                                retries = 0
+                                failuresWithoutProgress = 0
+                                renewalsWithoutProgress = 0
+                                continue
+                            }
+                            if (session.isCancelled()) throw TransferCancelled()
+                            throw error
+                        }
                         // A link taken from the resolver cache (or a precached head) may have expired or
                         // belong to another network. Its first failure without progress is treated as
                         // exactly that, whatever the error, and the link is renewed at once.
@@ -752,7 +777,9 @@ internal object OnlineTrackCache {
                         var renewed = false
                         if (http?.responseCode == 401 || http?.responseCode == 403 || failuresWithoutProgress >= 2 || staleLink) {
                             // Same format first: the saved bytes stay valid and the song keeps playing.
-                            val sameFile = stream.renew != null && renewalsWithoutProgress < 2
+                            // Only a refusal says anything about the format: with a connection that comes and
+                            // goes, another format would fail the same and the good one would stay discarded.
+                            val sameFile = stream.renew != null && (renewalsWithoutProgress < 2 || http == null && !NetworkMonitor.connected)
                             val replacement: OnlineStream? = runCatching<OnlineStream> {
                                 if (sameFile) stream.renew!!.invoke() else stream.refresh?.invoke() ?: resolve()
                             }.getOrNull()

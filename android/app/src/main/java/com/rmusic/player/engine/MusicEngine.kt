@@ -3,6 +3,7 @@ package com.rmusic.player.engine
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.rmusic.player.playback.OnlinePlaybackRecovery
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -55,6 +56,7 @@ internal object MusicEngine {
 
     /** Opens the Spotify session and the YouTube visitor id in the background, plus the decoders. */
     fun warmUp(context: Context) {
+        NetworkMonitor.start(context)
         if (!warming.compareAndSet(false, true)) return
         val app = context.applicationContext
         thread(name = "RMusicEngineWarmUp", isDaemon = true) {
@@ -246,6 +248,8 @@ internal object MusicEngine {
             catch (error: Exception) {
                 Log.w(TAG, "Descarga con el candidato ${stream.candidate} fallida: ${error.message}")
                 output.delete(); lastError = error
+                // The connection dropped: the next candidate, a worse match, is not the solution.
+                if (OnlinePlaybackRecovery.isConnectionFailure(error)) break
             }
         }
         throw IOException(lastError?.message ?: "No se pudo descargar el audio", lastError)

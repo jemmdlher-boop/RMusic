@@ -11,9 +11,13 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import com.rmusic.player.data.Song
+import com.rmusic.player.engine.NetworkMonitor
 import org.json.JSONObject
 
 class PlayerController(context: Context, private val onChange: () -> Unit) : Player.Listener {
+    private companion object {
+        const val NO_CONNECTION = "No hay conexión a internet. La canción seguirá cuando vuelva."
+    }
     private val appContext = context.applicationContext
     private val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, MusicService::class.java))).buildAsync()
     private var controller: MediaController? = null
@@ -51,13 +55,35 @@ class PlayerController(context: Context, private val onChange: () -> Unit) : Pla
                     ?: Uri.parse(track?.optString("cover_url").orEmpty()))
         }
     }
-    val playbackError: String? get() = controller?.playerError?.let { error ->
+    private var describedError: androidx.media3.common.PlaybackException? = null
+    private var errorText: String? = null
+    /** What to tell the user about the song that stopped, or null while nothing is wrong. */
+    val playbackError: String? get() {
+        val player = controller ?: return null
+        val error = player.playerError
+        if (error == null) {
+            describedError = null
+            // The saved audio ran out during an outage: the song waits instead of failing (OnlineTrackCache).
+            val waiting = NetworkMonitor.offline && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING &&
+                player.currentMediaItem?.mediaMetadata?.extras?.getString("rmusic_uri")?.startsWith("rmusic-online") == true
+            return if (waiting) NO_CONNECTION else null
+        }
+        // Described once: the text must keep the reason of the failure, not follow the connection afterwards.
+        if (describedError?.errorInfoEquals(error) != true) {
+            describedError = error
+            errorText = describe(error)
+        }
+        return errorText
+    }
+
+    private fun describe(error: androidx.media3.common.PlaybackException): String {
+        if (!NetworkMonitor.connected) return NO_CONNECTION
         val httpError = generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
-        when (httpError?.responseCode) {
+        return when (httpError?.responseCode) {
             401, 403 -> "YouTube rechazó el enlace de audio. Vuelve a intentarlo en unos segundos."
             404, 410 -> "El enlace de audio ya no está disponible. Vuelve a abrir la canción para obtener otro."
-            else -> "No se pudo reproducir el audio. Revisa tu conexión o vuelve a abrir la canción."
+            else -> "No se pudo reproducir el audio. Vuelve a abrir la canción o prueba con otra."
         }
     }
 

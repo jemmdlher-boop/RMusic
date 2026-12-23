@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.Normalizer
@@ -89,7 +90,8 @@ internal object MusicVideoFinder {
         }
         try {
             connection.outputStream.use { it.write(body.toString().toByteArray()) }
-            if (connection.responseCode !in 200..299) return emptyList()
+            // Not an answer about this song: it must not be remembered as "no video".
+            if (connection.responseCode !in 200..299) throw IOException("YouTube respondió HTTP ${connection.responseCode}")
             val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
             val videos = mutableListOf<JSONObject>()
             collectVideos(json, videos)

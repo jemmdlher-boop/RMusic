@@ -29,9 +29,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.rmusic.player.data.TasteProfile
 import com.rmusic.player.engine.MusicEngine
+import com.rmusic.player.engine.NetworkMonitor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,16 +82,25 @@ internal fun ArtistPickerScreen(firstTime: Boolean, done: (changed: Boolean) -> 
     var loading by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<JSONObject>?>(null) }
+    // Counts the reconnections: an empty grid or a search that failed is asked for again.
+    val network by NetworkMonitor.restored.collectAsStateWithLifecycle()
+    // The search that [results] answers; null when it failed.
+    var answered by remember { mutableStateOf<String?>(null) }
     BackHandler { done(false) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(network) {
+        if (grid.isNotEmpty()) return@LaunchedEffect
+        loading = true
         grid = withContext(Dispatchers.IO) { startingArtists(context) }
         loading = false
     }
-    LaunchedEffect(query) {
+    LaunchedEffect(query, network) {
         val text = query.trim()
-        if (text.length < 2) { results = null; return@LaunchedEffect }
+        if (text.length < 2) { results = null; answered = null; return@LaunchedEffect }
+        if (text == answered) return@LaunchedEffect
         delay(350)
-        results = withContext(Dispatchers.IO) { runCatching { MusicEngine.search(context, text, "artists", 24) }.getOrDefault(emptyList()) }
+        val found = withContext(Dispatchers.IO) { runCatching { MusicEngine.search(context, text, "artists", 24) } }
+        results = found.getOrDefault(emptyList())
+        answered = text.takeIf { found.isSuccess }
     }
     val chosenKeys = chosen.map(::key).toSet()
     val shown = (results ?: (chosen.toList() + grid)).distinctBy(::key)
@@ -121,6 +132,11 @@ internal fun ArtistPickerScreen(firstTime: Boolean, done: (changed: Boolean) -> 
             }
             Box(Modifier.weight(1f)) {
                 if (loading && results == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                else if (shown.isEmpty()) Text(when {
+                    results != null && answered != null -> "No se encontraron artistas."
+                    NetworkMonitor.connected -> "No se pudieron cargar los artistas. Vuelve a intentarlo en un momento."
+                    else -> "Sin conexión. Los artistas aparecerán cuando vuelva."
+                }, Modifier.align(Alignment.Center).padding(32.dp), textAlign = TextAlign.Center, color = Color.White.copy(.68f))
                 else LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(shown, key = { key(it) }) { item ->
