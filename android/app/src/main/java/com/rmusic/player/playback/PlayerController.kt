@@ -77,7 +77,8 @@ class PlayerController(context: Context, private val onChange: () -> Unit) : Pla
     }
 
     private fun describe(error: androidx.media3.common.PlaybackException): String {
-        if (!NetworkMonitor.connected) return NO_CONNECTION
+        if (NetworkMonitor.offline) return NO_CONNECTION
+        if (!NetworkMonitor.connected) return "La red todavía no responde. La canción seguirá en cuanto lo haga."
         val httpError = generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
         return when (httpError?.responseCode) {

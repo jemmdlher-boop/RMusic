@@ -3,6 +3,10 @@ package com.rmusic.player.engine
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** No server answered: the phone has no working connection. Nothing was refused, so nothing saved is at fault. */
 internal class NoConnectionException(host: String, cause: IOException) : IOException("Sin conexión con $host", cause)
@@ -30,12 +34,18 @@ internal object EngineHttp {
      * an I/O error although the network works, and a retry on a new connection succeeds. Spotify
      * and YouTube also answer 429 (too many requests) or 5xx for a moment: those wait and retry.
      * Without any network there is nothing to wait for: it fails at once with [NoConnectionException].
+     *
+     * When the network changes, an attempt sent before is not waited for (see [NetworkMonitor.generation]):
+     * just after reconnecting it can hang on the lost network for a minute, with every other request
+     * queued behind it.
      */
     private fun request(url: String, method: String, headers: Map<String, String>, body: String?, timeoutMs: Int): Response {
         var attempt = 0
+        var changes = 0
         while (true) {
             try {
-                val response = once(url, method, headers, body, timeoutMs)
+                val response = onCurrentNetwork { once(url, method, headers, body, timeoutMs) }
+                NetworkMonitor.answered()
                 if ((response.code == 429 || response.code in 500..599) && attempt < 2) {
                     val wait = response.header("Retry-After").firstOrNull()?.trim()?.toLongOrNull()?.times(1000L)
                         ?: (700L * (attempt + 1))
@@ -47,9 +57,13 @@ internal object EngineHttp {
                 return response
             } catch (error: ResponseTooLarge) {
                 throw error
+            } catch (error: NetworkChanged) {
+                if (NetworkMonitor.offline || ++changes > MAX_NETWORK_CHANGES) throw NoConnectionException(java.net.URI(url).host, error)
+                android.util.Log.i(TAG, "Cambió la red: se repite la petición a ${java.net.URI(url).host}")
             } catch (error: IOException) {
                 if (attempt >= 2 || NetworkMonitor.offline) {
                     android.util.Log.w(TAG, "Sin respuesta de ${java.net.URI(url).host}: ${error.javaClass.simpleName} ${error.message}")
+                    NetworkMonitor.unanswered()
                     throw NoConnectionException(java.net.URI(url).host, error)
                 }
                 android.util.Log.i(TAG, "Reintentando ${java.net.URI(url).host} tras ${error.javaClass.simpleName}")
@@ -60,6 +74,25 @@ internal object EngineHttp {
     }
 
     private const val TAG = "RMusicHttp"
+    private const val MAX_NETWORK_CHANGES = 6
+
+    private class NetworkChanged : IOException("La red cambió durante la petición")
+
+    private val workers = Executors.newCachedThreadPool { task -> Thread(task, "RMusicHttp").apply { isDaemon = true } }
+
+    /** Runs [send] on its own thread, so it can be left behind even while it looks up a name, which nothing interrupts. */
+    private fun onCurrentNetwork(send: () -> Response): Response {
+        val network = NetworkMonitor.generation
+        val result = workers.submit(send)
+        try {
+            while (true) {
+                try { return result.get(200L, TimeUnit.MILLISECONDS) }
+                catch (_: TimeoutException) { if (NetworkMonitor.generation != network) throw NetworkChanged() }
+            }
+        } catch (error: ExecutionException) {
+            throw error.cause ?: error
+        } finally { if (!result.isDone) result.cancel(true) }
+    }
 
     private class ResponseTooLarge : IOException("Respuesta demasiado grande")
 

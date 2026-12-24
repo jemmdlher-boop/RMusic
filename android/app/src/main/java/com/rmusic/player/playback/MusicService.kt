@@ -152,6 +152,7 @@ class MusicService : MediaSessionService() {
                 mainHandler.removeCallbacks(outageRetry)
                 // Without any network only its return can help (see connectionRestored).
                 if (NetworkMonitor.offline) return
+                NetworkMonitor.unanswered()
                 OUTAGE_RETRY_MS.getOrNull(outageRetries++)?.let { mainHandler.postDelayed(outageRetry, it) }
             }
 

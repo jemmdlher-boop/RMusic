@@ -135,7 +135,8 @@ internal fun ArtistPickerScreen(firstTime: Boolean, done: (changed: Boolean) -> 
                 else if (shown.isEmpty()) Text(when {
                     results != null && answered != null -> "No se encontraron artistas."
                     NetworkMonitor.connected -> "No se pudieron cargar los artistas. Vuelve a intentarlo en un momento."
-                    else -> "Sin conexión. Los artistas aparecerán cuando vuelva."
+                    NetworkMonitor.offline -> "Sin conexión. Los artistas aparecerán cuando vuelva."
+                    else -> "La red todavía no responde. Los artistas aparecerán en cuanto lo haga."
                 }, Modifier.align(Alignment.Center).padding(32.dp), textAlign = TextAlign.Center, color = Color.White.copy(.68f))
                 else LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

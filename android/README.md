@@ -18,6 +18,7 @@ Mientras la aplicación está abierta, el teléfono puede actuar como intermedia
 - Pulsa una canción del catálogo o el botón de reproducir en la búsqueda para escuchar sin guardar un archivo en Música/RMusic. Descargar sigue siendo una acción independiente.
 - El reproductor lee el audio por bloques de 1 MB con una caché temporal, por eso se puede adelantar a cualquier punto. Si un enlace se rechaza, primero se renueva el del mismo archivo y luego se pasa al siguiente candidato (como máximo tres). Los rechazos HTTP 401/403 se distinguen de los errores generales de conexión.
 - Sin conexión no se descarta nada: la sesión, el enlace y el formato siguen siendo válidos. Cuando la red vuelve (`engine/NetworkMonitor.kt`), Inicio, la búsqueda, la canción, la letra, las portadas y las descargas que fallaron se vuelven a pedir solas. Una canción cortada menos de 10 minutos sigue sonando; tras un corte más largo queda lista, en pausa.
+- La app no espera a que Android confirme la red. Si el Wi-Fi sigue encendido y es el módem el que pierde internet, Android vuelve a comprobarlo cada vez con menos frecuencia (hasta cada 10 minutos). Por eso, cuando nadie responde, `NetworkMonitor` pregunta cada pocos segundos (cada 30 con la app en segundo plano) y, en cuanto un servidor contesta, repite lo que falló y avisa a Android. «No hay conexión a internet» solo se muestra si el teléfono no tiene ninguna red.
 - La reproducción requiere Internet y depende de la disponibilidad de Spotify y YouTube.
 
 ## Motor de música (Android)

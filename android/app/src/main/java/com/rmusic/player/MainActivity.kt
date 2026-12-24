@@ -114,6 +114,10 @@ class MainActivity : ComponentActivity() {
         // Android can block the network of an app in the background: what failed there is tried again now.
         com.rmusic.player.engine.NetworkMonitor.recheck()
     }
+    override fun onStop() {
+        super.onStop()
+        com.rmusic.player.engine.NetworkMonitor.background()
+    }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applyRefreshPreference(playbackUiActive)

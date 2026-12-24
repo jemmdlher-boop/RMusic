@@ -21,7 +21,9 @@ object LyricsRepository {
             setRequestProperty("User-Agent", "RMusic/1.0")
         }
         return try {
-            if (connection.responseCode in 200..299) connection.inputStream.bufferedReader().use { it.readText() } else null
+            val code = connection.responseCode
+            NetworkMonitor.answered()
+            if (code in 200..299) connection.inputStream.bufferedReader().use { it.readText() } else null
         } finally { connection.disconnect() }
     }
 
@@ -59,8 +61,9 @@ object LyricsRepository {
         return synced ?: exact?.takeIf { it.plain.isNotBlank() } ?: when {
             !unreachable -> Lyrics(message = "Letra no disponible")
             NetworkMonitor.connected -> Lyrics(message = "El servicio de letras no responde. Se intentará más tarde.", unreachable = true)
-            else -> Lyrics(message = "Sin conexión. La letra se buscará cuando vuelva.", unreachable = true)
-        }
+            NetworkMonitor.offline -> Lyrics(message = "Sin conexión. La letra se buscará cuando vuelva.", unreachable = true)
+            else -> Lyrics(message = "La red todavía no responde. La letra se buscará en cuanto lo haga.", unreachable = true)
+        }.also { if (unreachable) NetworkMonitor.unanswered() }
     }
 
     internal fun parse(value: String): List<LyricLine> = value.lineSequence().mapNotNull { line ->

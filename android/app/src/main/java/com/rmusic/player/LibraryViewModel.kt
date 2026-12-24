@@ -585,7 +585,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                             lyrics = _state.value.lyrics.copy(message = when {
                                 !found.unreachable -> "No hay letra sincronizada disponible para esta canción."
                                 NetworkMonitor.connected -> "El servicio de letras no responde. Inténtalo en unos minutos."
-                                else -> "Sin conexión. Inténtalo cuando vuelva."
+                                NetworkMonitor.offline -> "Sin conexión. Inténtalo cuando vuelva."
+                                else -> "La red todavía no responde. Inténtalo en un momento."
                             })
                         )
                     }

@@ -45,7 +45,8 @@ internal class OnlineMusicViewModel(app: Application) : AndroidViewModel(app) {
         failed = true
         // Nothing to try without a network; its return starts the reload.
         if (NetworkMonitor.offline) return
-        val wait = RETRY_DELAYS_MS.getOrNull(retries++) ?: return
+        val wait = RETRY_DELAYS_MS[retries.coerceAtMost(RETRY_DELAYS_MS.lastIndex)]
+        retries++
         retryJob = viewModelScope.launch { delay(wait); if (failed && !loading.value) reload() }
     }
 
@@ -62,7 +63,9 @@ internal class OnlineMusicViewModel(app: Application) : AndroidViewModel(app) {
         // The first Home request is started at launch (MusicEngine.prefetchHomeFeed): adopt it.
         // A blank provider is the screen's first, empty state: it must not use up the prefetched feed.
         val prefetched = if (force || provider.isBlank()) null else MusicEngine.takePrefetchedHomeFeed()
-        if (sections.value.isEmpty()) notice.value = ""
+        // "No connection" must not stay on screen while the connection that came back is being used.
+        if (sections.value.isEmpty() || notice.value.isBlank()) notice.value = ""
+        else if (!NetworkMonitor.offline) notice.value = "Actualizando Inicio…"
         loading.value = provider.isNotBlank()
         if (provider.isBlank()) return
         val job = viewModelScope.launch {
@@ -111,8 +114,11 @@ internal class OnlineMusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Blames the connection only when the phone really has none. */
-    private fun failureNotice() = if (NetworkMonitor.connected) "No se pudo cargar Inicio. Inténtalo de nuevo en un momento."
-        else "No hay conexión a internet. Inicio se actualizará solo cuando vuelva."
+    private fun failureNotice() = when {
+        NetworkMonitor.offline -> "No hay conexión a internet. Inicio se actualizará solo cuando vuelva."
+        !NetworkMonitor.connected -> "La red todavía no responde. Inicio se volverá a intentar solo."
+        else -> "No se pudo cargar Inicio. Se volverá a intentar solo en un momento."
+    }
 
     /** Home again from scratch, e.g. after the listener chose their favorite artists. */
     fun refresh() {
@@ -126,6 +132,6 @@ internal class OnlineMusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        val RETRY_DELAYS_MS = longArrayOf(2_000L, 5_000L, 15_000L, 30_000L, 60_000L)
+        val RETRY_DELAYS_MS = longArrayOf(2_000L, 5_000L, 15_000L, 30_000L, 60_000L, 300_000L)
     }
 }

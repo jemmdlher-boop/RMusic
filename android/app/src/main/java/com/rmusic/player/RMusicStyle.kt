@@ -106,7 +106,12 @@ internal fun spotifyRendition(data: Any?, sizePx: Int): Any? {
             .crossfade(false)
             // Makes the new request differ from the failed one, without changing its place in the cache.
             .apply { if (attempt > 0) setParameter("rmusic_retry", attempt, memoryCacheKey = null) }
-            .listener(onStart = { network = NetworkMonitor.restored.value }, onError = { _, _ -> if (online) failedAt = network })
+            .listener(onStart = { network = NetworkMonitor.restored.value }, onError = { _, result ->
+                if (online) {
+                    failedAt = network
+                    if (com.rmusic.player.playback.OnlinePlaybackRecovery.isConnectionFailure(result.throwable)) NetworkMonitor.unanswered()
+                }
+            })
             .build()
     }
 }

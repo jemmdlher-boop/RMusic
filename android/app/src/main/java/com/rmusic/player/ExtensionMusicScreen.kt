@@ -70,8 +70,11 @@ internal class ExtensionMusicViewModel(app: Application) : AndroidViewModel(app)
         request()
     }
     /** Blames the connection only when the phone really has none. */
-    private fun failureMessage(what: String) = if (NetworkMonitor.connected) "$what Inténtalo de nuevo en un momento."
-        else "No hay conexión a internet. Se volverá a intentar solo cuando vuelva."
+    private fun failureMessage(what: String) = when {
+        NetworkMonitor.offline -> "No hay conexión a internet. Se volverá a intentar solo cuando vuelva."
+        !NetworkMonitor.connected -> "La red todavía no responde. Se volverá a intentar solo."
+        else -> "$what Inténtalo de nuevo en un momento."
+    }
     fun back() {
         searching?.cancel()
         forgetFailure()
